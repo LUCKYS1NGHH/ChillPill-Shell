@@ -276,6 +276,13 @@ Singleton {
     property string clearAllBg: themeColor("clearAllBg", "#141414")
     property string clearAllBgHover: themeColor("clearAllBgHover", "#111111")
 
+    // dashboard
+    property string usageHigh: themeColor("usageHigh", "#ec4d4d") // disk / cpu / ram usage > 90%
+    property string usageMed: themeColor("usageMed", "#ecb04d") // > 75%
+    property string taskAccent: themeColor("taskAccent", "#7c83ff")
+    property string taskAccentOnToday: themeColor("taskAccentOnToday", "#4b4fd6")
+    property string dangerHover: themeColor("dangerHover", "#ec4d4d") // delete button hover
+
     property string warning: themeColor("warning", "#fac94a")
     property string deleting: themeColor("deleting", "#e32626")
 

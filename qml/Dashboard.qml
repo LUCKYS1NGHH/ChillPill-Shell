@@ -58,7 +58,7 @@ Item {
     return Math.round(b) + " B/s"
   }
 
-  function usageColor(v) { return v > 0.9 ? "#ec4d4d" : v > 0.75 ? "#ecb04d" : Theme.ok }
+  function usageColor(v) { return v > 0.9 ? Theme.usageHigh : v > 0.75 ? Theme.usageMed : Theme.ok }
 
   // ---- battery (same wording/rules as TooltipPopup.qml) ----
   function formatMinutes(seconds) {
@@ -104,6 +104,26 @@ Item {
   property string cachePath: holidaysEnabled
     ? `${Quickshell.env("HOME")}/.cache/chillpill-shell/${Config.holidaysCacheName(viewYear)}` : ""
 
+  // ---- tasks / to-dos (right-click a date) ----
+  property var tasks: ({})        // "YYYY-M-D" -> [{ title, done }]
+  property int editDay: -1            // day of the viewed month being edited, -1 = editor closed
+  // blue-violet accent shared by the task layer and the calendar dots (darker variant on the "today" cell)
+  readonly property color taskAccent: Theme.taskAccent
+  readonly property color taskAccentOnToday: Theme.taskAccentOnToday
+  readonly property string tasksDir: `${Quickshell.env("HOME")}/.cache/chillpill-shell`
+  readonly property string tasksPath: `${tasksDir}/tasks.json`
+  readonly property string editKey: editDay === -1 ? "" : dateKey(viewYear, viewMonth, editDay)
+  // days of the viewed month that still have an open task; the 42 cells read this one table
+  // instead of each re-scanning the data whenever anything changes
+  readonly property var pendingDays: {
+    const out = []
+    for (let d = 1; d <= daysInMonth; d++) {
+      const list = tasks[dateKey(viewYear, viewMonth, d)]
+      if (list && list.some(t => !t.done)) out[d] = true
+    }
+    return out
+  }
+
   // "today" is read once each time the dashboard opens (also fixes a stale highlight after midnight)
   property var today: new Date()
   readonly property int todayY: today.getFullYear()
@@ -125,16 +145,62 @@ Item {
     if (d.getFullYear() !== viewYear) return ""
     return holidays[`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`] || ""
   }
+  function dateKey(y, m, d) { return `${y}-${m + 1}-${d}` }   // m is 0-based, same key shape as holidays
+  function tasksFor(y, m, d) { return tasks[dateKey(y, m, d)] || [] }
+  // keeps only well-formed entries, so a hand-edited file can't break the bindings that read it
+  function cleanTasks(j) {
+    const out = ({})
+    if (!j || typeof j !== "object") return out
+    for (const key in j) {
+      if (!Array.isArray(j[key])) continue
+      const list = j[key]
+        .filter(t => t && typeof t.title === "string")
+        .map(t => ({ title: t.title, done: t.done === true }))
+      if (list.length > 0) out[key] = list
+    }
+    return out
+  }
+
+  // writes are coalesced: several quick edits cost one file write
+  function saveTasks() { saveTimer.restart() }
+  function flushTasks() {
+    if (!saveTimer.running) return
+    saveTimer.stop()
+    tasksFile.setText(JSON.stringify(tasks, null, 1))
+  }
+
+  // applies fn to the day's list (fn returns a new list); a day left empty is dropped from the file
+  function updateDay(key, fn) {
+    if (key === "") return
+    const list = fn(tasks[key] || [])
+    const next = Object.assign({}, tasks)    // new object so bindings re-evaluate
+    if (list.length > 0) next[key] = list
+    else delete next[key]
+    tasks = next
+    saveTasks()
+  }
+  function addTask(key, title) {
+    const t = title.trim()
+    if (t !== "") updateDay(key, list => list.concat([{ title: t, done: false }]))
+  }
+  function toggleTask(key, i) {
+    updateDay(key, list => list.map((t, j) => j === i ? { title: t.title, done: !t.done } : t))
+  }
+  function removeTask(key, i) {
+    updateDay(key, list => list.filter((_, j) => j !== i))
+  }
   function shiftMonth(delta) {
     let m = viewMonth + delta, y = viewYear
     while (m < 0) { m += 12; y-- }
     while (m > 11) { m -= 12; y++ }
     selectedDay = -1
+    editDay = -1
     viewMonth = m
     viewYear = y
   }
   function resetView() {
     selectedDay = -1
+    editDay = -1
     viewYear = new Date().getFullYear()
     viewMonth = new Date().getMonth()
   }
@@ -166,6 +232,13 @@ Item {
     }
     const d = selectedDay !== -1 ? new Date(viewYear, viewMonth, selectedDay) : new Date()
     const name = holidayFor(d)
+    if (selectedDay !== -1) {
+      const list = tasksFor(viewYear, viewMonth, selectedDay)
+      if (list.length > 0) {
+        const first = list.find(t => !t.done) || list[0]
+        return (name !== "" ? name + " · " : "") + first.title + (list.length > 1 ? "  +" + (list.length - 1) : "")
+      }
+    }
     if (selectedDay !== -1 && name !== "") return name
     let s = Qt.formatDate(d, "ddd, MMM d")
     if (name !== "") s = name
@@ -179,6 +252,8 @@ Item {
   }
   onCachePathChanged: { fetchFailed = false; if (holidaysEnabled) holidaysFile.reload() }
   Component.onCompleted: if (holidaysEnabled) holidaysFile.reload()
+  Component.onDestruction: flushTasks()
+  onEditDayChanged: if (editDay === -1) flushTasks()
 
   FileView {
     id: holidaysFile
@@ -206,6 +281,20 @@ Item {
       else root.fetchFailed = true
     }
   }
+
+  // FileView doesn't create parent directories, so the cache dir must exist before the first save
+  Process { running: true; command: ["mkdir", "-p", root.tasksDir] }
+
+  FileView {
+    id: tasksFile
+    path: root.tasksPath
+    watchChanges: false
+    onLoaded: {
+      try { root.tasks = root.cleanTasks(JSON.parse(text())) }
+      catch (e) { root.tasks = ({}) }
+    }
+  }
+  Timer { id: saveTimer; interval: 250; onTriggered: tasksFile.setText(JSON.stringify(root.tasks, null, 1)) }
 
   // ===== system stats =====
 
@@ -555,6 +644,8 @@ Item {
           anchors.top: parent.top
           anchors.margins: 8
           spacing: 4
+          // drifts left while the task layer slides over it (stays inside the 8px margin)
+          transform: Translate { x: -6 * editor.shown }
 
           // month header
           RowLayout {
@@ -646,6 +737,7 @@ Item {
                 readonly property bool isToday: cellDate.getFullYear() === root.todayY
                   && cellDate.getMonth() === root.todayM && dayNum === root.todayD
                 readonly property bool isHoliday: inMonth && root.holidayFor(cellDate) !== ""
+                readonly property bool hasTask: inMonth && root.pendingDays[dayNum] === true
                 readonly property bool isSelected: inMonth && root.selectedDay === dayNum
                 readonly property bool weekend: index % 7 === 0 || index % 7 === 6
 
@@ -663,7 +755,7 @@ Item {
 
                 Text {
                   anchors.centerIn: parent
-                  anchors.verticalCenterOffset: cell.isHoliday ? -2 : 0
+                  anchors.verticalCenterOffset: (cell.isHoliday || cell.hasTask) ? -2 : 0
                   text: cell.dayNum
                   color: cell.isToday ? Theme.bgD
                        : !cell.inMonth ? Theme.fg5
@@ -673,14 +765,21 @@ Item {
                   font { family: Theme.fontFamily; pixelSize: 11; weight: (cell.isToday || cell.isHoliday) ? 600 : 400 }
                 }
 
-                // holiday marker
+                // markers: holiday dot + pending-task dot, centred as a pair when both show.
+                // Plain items instead of a Row, so none of the 42 cells carries a positioner.
                 Rectangle {
                   visible: cell.isHoliday
+                  x: (cell.width - (cell.hasTask ? 9 : 3)) / 2
+                  y: cell.height - 7
                   width: 3; height: 3; radius: 3
-                  anchors.horizontalCenter: parent.horizontalCenter
-                  anchors.bottom: parent.bottom
-                  anchors.bottomMargin: 4
                   color: cell.isToday ? Theme.bgD : Theme.todayFg
+                }
+                Rectangle {
+                  visible: cell.hasTask
+                  x: (cell.width - (cell.isHoliday ? 9 : 3)) / 2 + (cell.isHoliday ? 6 : 0)
+                  y: cell.height - 7
+                  width: 3; height: 3; radius: 3
+                  color: cell.isToday ? root.taskAccentOnToday : root.taskAccent
                 }
 
                 MouseArea {
@@ -689,7 +788,15 @@ Item {
                   hoverEnabled: true
                   enabled: cell.inMonth
                   cursorShape: cell.inMonth ? Qt.PointingHandCursor : Qt.ArrowCursor
-                  onClicked: root.selectedDay = (root.selectedDay === cell.dayNum) ? -1 : cell.dayNum
+                  acceptedButtons: Qt.LeftButton | Qt.RightButton
+                  onClicked: (mouse) => {
+                    if (mouse.button === Qt.RightButton) {
+                      root.selectedDay = cell.dayNum
+                      root.editDay = cell.dayNum
+                    } else {
+                      root.selectedDay = (root.selectedDay === cell.dayNum) ? -1 : cell.dayNum
+                    }
+                  }
                 }
               }
             }
@@ -712,6 +819,326 @@ Item {
               text: root.footerText
               color: Theme.fg4
               font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+            }
+          }
+        }
+
+        // ----- task layer: covers the calendar tile at its exact size, slides in from the right -----
+        Item {
+          id: editor
+          // 0 = parked off the right edge, 1 = in place. This is the only animated value and it
+          // only drives transforms (no opacity layers, blur or shaders), so the slide stays cheap
+          // on an iGPU. The curve is a long ease-out: fast start, soft landing.
+          property real shown: root.editDay !== -1 ? 1 : 0
+          Behavior on shown {
+            NumberAnimation {
+              duration: root.editDay !== -1 ? 340 : 240      // leaves a little quicker than it arrives
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1]
+            }
+          }
+
+          anchors.fill: parent             // same size as the tile, never contributes to it
+          visible: shown > 0.001           // fully parked = no rendering cost
+          enabled: root.editDay !== -1     // clicks reach the grid again while sliding out
+          clip: shown < 0.999              // only needed mid-slide; at rest the panel fits exactly
+          z: 10
+
+          // last edited day and its items, kept so the layer doesn't go blank while sliding out
+          property var items: []
+          property date shownDate: new Date()
+          function syncItems() {
+            if (root.editDay === -1) return
+            items = root.tasks[root.dateKey(root.viewYear, root.viewMonth, root.editDay)] || []
+          }
+          Connections {
+            target: root
+            function onEditDayChanged() {
+              if (root.editDay === -1) return
+              editor.shownDate = new Date(root.viewYear, root.viewMonth, root.editDay)
+              editor.syncItems()
+            }
+            function onTasksChanged() { editor.syncItems() }
+          }
+
+          readonly property int total: items.length
+          readonly property int doneCount: items.filter(t => t.done).length
+          readonly property string holiday: root.holidayFor(shownDate)
+          readonly property string relative: {
+            const n = Math.round((shownDate - new Date(root.todayY, root.todayM, root.todayD)) / 86400000)
+            return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday"
+                 : n > 0 ? "in " + n + " days" : -n + " days ago"
+          }
+
+          Keys.onEscapePressed: root.editDay = -1
+          onVisibleChanged: if (visible) { titleInput.text = ""; titleInput.forceActiveFocus() }
+
+          function submit() {
+            root.addTask(root.editKey, titleInput.text)
+            titleInput.text = ""
+          }
+
+          Rectangle {
+            id: panel
+            anchors.fill: parent
+            radius: 12
+            color: Theme.bg2                              // same surface + hairline as Card
+            border.width: 1
+            border.color: Qt.alpha(Theme.fg, 0.06)
+            transform: Translate { x: (1 - editor.shown) * panel.width }
+
+            // keeps clicks and wheel from reaching the calendar grid underneath
+            MouseArea {
+              anchors.fill: parent
+              acceptedButtons: Qt.AllButtons
+              onWheel: (w) => w.accepted = true
+            }
+
+            // Everything below is anchored to this one inset box, so the left and right
+            // margins are identical by construction (no layout min-size surprises).
+            Item {
+              id: content
+              anchors.fill: parent
+              anchors.margins: 10
+
+              // header: glyph chip + caption on the left, mirrored close chip on the right
+              Item {
+                id: head
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 20
+
+                TileHead {
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  glyph: "\uf0ae"; label: "TASKS"; accent: root.taskAccent
+                }
+                Rectangle {
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: 20; height: 20; radius: 6
+                  color: closeArea.containsMouse ? Theme.bg3 : Theme.bg
+                  scale: closeArea.pressed ? 0.90 : 1
+                  Behavior on color { ColorAnimation { duration: 100 } }
+                  Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                  Text {
+                    anchors.centerIn: parent
+                    text: "\uf00d"
+                    color: closeArea.containsMouse ? Theme.fg : Theme.fg5
+                    font { family: Theme.nerdFontFamily; pixelSize: 9 }
+                  }
+                  MouseArea {
+                    id: closeArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.editDay = -1
+                  }
+                }
+              }
+
+              // day line: date chip, then the holiday name if there is one, else how far away the day is
+              Item {
+                id: meta
+                anchors.top: head.bottom
+                anchors.topMargin: 6
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 15
+
+                Rectangle {
+                  id: dateChip
+                  anchors.left: parent.left
+                  height: 15
+                  width: dateLbl.implicitWidth + 10
+                  radius: 6
+                  color: Theme.bg
+                  Text {
+                    id: dateLbl
+                    anchors.centerIn: parent
+                    text: Qt.formatDate(editor.shownDate, "ddd, MMM d")
+                    color: Theme.fg4
+                    font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
+                  }
+                }
+                Caption {
+                  anchors.left: dateChip.right
+                  anchors.leftMargin: 8
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  elide: Text.ElideRight
+                  text: (editor.holiday !== "" ? editor.holiday : editor.relative).toUpperCase()
+                  color: editor.holiday !== "" ? Theme.todayFg : Theme.fg5
+                }
+              }
+
+              ListView {
+                id: taskList
+                anchors.top: meta.bottom
+                anchors.topMargin: 6
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: progress.visible ? progress.top : titleBox.top
+                anchors.bottomMargin: 6
+                clip: true
+                spacing: 3
+                boundsBehavior: Flickable.StopAtBounds
+                model: editor.items.length     // count only: an edit updates its row in place, no rebuild or scroll reset
+
+                Caption {
+                  anchors.centerIn: parent
+                  visible: taskList.count === 0
+                  text: "nothing planned"
+                }
+
+                delegate: Rectangle {
+                  id: row
+                  required property int index
+                  readonly property var item: editor.items[index] || ({ title: "", done: false })
+                  width: ListView.view.width
+                  height: 24
+                  radius: 6
+                  color: rowHover.hovered ? Theme.bg3 : Theme.bg   // inset row, like the footer
+                  Behavior on color { ColorAnimation { duration: 100 } }
+                  HoverHandler { id: rowHover }
+
+                  Rectangle {
+                    id: tick
+                    anchors.left: parent.left
+                    anchors.leftMargin: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 12; height: 12; radius: 6
+                    color: row.item.done ? root.taskAccent : "transparent"
+                    border.width: 1.5
+                    border.color: row.item.done ? root.taskAccent : Theme.fg5
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                    MouseArea {
+                      anchors.fill: parent
+                      anchors.margins: -4
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.toggleTask(root.editKey, row.index)
+                    }
+                  }
+                  Text {
+                    anchors.left: tick.right
+                    anchors.leftMargin: 7
+                    anchors.right: del.left
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    text: row.item.title
+                    color: row.item.done ? Theme.fg5 : Theme.fg
+                    font { family: Theme.fontFamily; pixelSize: 10; weight: 500; strikeout: row.item.done }
+                  }
+                  Text {
+                    id: del
+                    anchors.right: parent.right
+                    anchors.rightMargin: 7                    // mirrors the tick's left margin
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "\uf00d"
+                    color: delArea.containsMouse ? Theme.dangerHover : Theme.fg5
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                    font { family: Theme.nerdFontFamily; pixelSize: 9 }
+                    MouseArea {
+                      id: delArea
+                      anchors.fill: parent
+                      anchors.margins: -4
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.removeTask(root.editKey, row.index)
+                    }
+                  }
+                }
+              }
+
+              // progress: done / total with a thin meter; hidden when the day is empty
+              Item {
+                id: progress
+                anchors.bottom: titleBox.top
+                anchors.bottomMargin: 6
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 12
+                visible: editor.total > 0
+
+                Caption {
+                  id: progressLbl
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: editor.doneCount + " / " + editor.total + " DONE"
+                }
+                Meter {
+                  anchors.left: progressLbl.right
+                  anchors.leftMargin: 8
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  value: editor.total > 0 ? editor.doneCount / editor.total : 0
+                  fill: root.taskAccent
+                }
+              }
+
+              // inset input, same surface as the calendar footer
+              Rectangle {
+                id: titleBox
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 24
+                radius: 6
+                color: Theme.bg
+                border.width: 1
+                border.color: titleInput.activeFocus ? root.taskAccent : "transparent"
+                Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                TextInput {
+                  id: titleInput
+                  anchors.left: parent.left
+                  anchors.right: addBtn.left
+                  anchors.leftMargin: 8
+                  anchors.rightMargin: 4
+                  anchors.verticalCenter: parent.verticalCenter
+                  clip: true
+                  maximumLength: 80
+                  color: Theme.fg
+                  selectionColor: root.taskAccent
+                  selectedTextColor: Theme.bgD
+                  font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                  onAccepted: editor.submit()
+
+                  Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: titleInput.text === ""
+                    text: "add task.."
+                    color: Theme.fg5
+                    font: titleInput.font
+                  }
+                }
+
+                Rectangle {                                // same chip shape as the "today" button
+                  id: addBtn
+                  anchors.right: parent.right
+                  anchors.rightMargin: 3
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: 22; height: 17
+                  radius: 4
+                  color: root.taskAccent
+                  scale: addArea.pressed ? 0.90 : 1
+                  Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                  Text {
+                    anchors.centerIn: parent
+                    text: "\uf067"
+                    color: Theme.bgD
+                    font { family: Theme.nerdFontFamily; pixelSize: 9 }
+                  }
+                  MouseArea {
+                    id: addArea
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: editor.submit()
+                  }
+                }
+              }
             }
           }
         }

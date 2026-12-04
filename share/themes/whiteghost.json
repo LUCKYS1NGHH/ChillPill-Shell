@@ -120,5 +120,11 @@
   "wsActiveBg": "#7287fd",
   "wsActiveFg": "#ffffff",
   "wsInactiveBg": "#dfe2ef",
-  "wsInactiveFg": "#44475f"
+  "wsInactiveFg": "#44475f",
+
+  "usageHigh": "#d20f39",
+  "usageMed": "#df8e1d",
+  "taskAccent": "#7287fd",
+  "taskAccentOnToday": "#5566d6",
+  "dangerHover": "#d20f39"
 }

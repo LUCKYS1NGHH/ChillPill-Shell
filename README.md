@@ -100,7 +100,7 @@ into your session at all times. It's not bound to any dotfiles.
   - **Wifi state**                   - List of available networks, hero card, password prompt, forget prompt, USB tethering, network info (band, signal strength and security), refresh networks button etc.
   - **Bluetooth state**              - List of available devices, hero card, tips in footer, refresh devices button etc.
 - **Cliphist (clipboard manager)**   - Search (optional fuzzy search), clipboard image preview, item index status, multi select to delete many items at once (<kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> range, <kbd>Shift</kbd> + <kbd>Space</kbd> pick, <kbd>Del</kbd> to delete), <kbd>Tab</kbd> to full preview the clipboard image/text, <kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> to scroll multi lines clipboard text in full preview
-- **Dashboard**                      - Profile image, username, hostname, uptime, battery tile, network tile, calendar tile, weather tile, disk tile.
+- **Dashboard**                      - Profile image, username, hostname, uptime, battery tile, network tile, calendar tile (including tasks slide), weather tile, disk tile.
 - **Spotlight**                      - List of applications (<kbd>Tab</kbd> to read the long app description), optional fuzzy search for apps, web search (<kbd>Tab</kbd> to expand the full search url), math and shell commands run
 - **DBus notification**              - App icon (optional), summary, body (YES! you can ditch swaync/dunst fully now)
 - **OSD**                            - Battery, volume, brightness, timer
@@ -168,6 +168,9 @@ into your session at all times. It's not bound to any dotfiles.
 
 - Notifications, brightness and volume are able to show in slide animation (similar to iOS mute) while you are playing a video game or watching a movie
   in full screen.
+
+- ChillPill-Shell has task manager too, right-click on any date in Dashboard's calendar tile and write the task, after it you will see blue dot
+  in the calendar dates like the holidays' red dots. it stores the tasks in `~/.cache/chillpill-shell/tasks.json`.
 
 - Your today's data usage in Dashboard is shown by [nusgmon](https://github.com/LUCKYS1NGHH/nusgmon) (i am the creator of it too).
 

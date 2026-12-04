@@ -125,5 +125,11 @@
   "clearAllBgHover": "#16171d",
 
   "warning": "#f1fa8c",
-  "deleting": "#ff5555"
+  "deleting": "#ff5555",
+
+  "usageHigh": "#ff5555",
+  "usageMed": "#ffb86c",
+  "taskAccent": "#bd93f9",
+  "taskAccentOnToday": "#a57de6",
+  "dangerHover": "#ff6e6e"
 }
