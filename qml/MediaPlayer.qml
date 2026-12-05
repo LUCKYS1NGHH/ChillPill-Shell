@@ -14,7 +14,7 @@ Rectangle {
     readonly property real heightNoBar: 96
     readonly property real cardHeight: (wantSeekBar || wantTimes) ? heightWithBar : heightNoBar
 
-    height: mprisModule.hasPlayer ? cardHeight : 0
+    height: shown ? cardHeight : 0
     radius: 16
     color: Theme.bgD
     visible: height > 0
@@ -28,6 +28,10 @@ Rectangle {
     property int margin: 16
     // only poll while the surface that shows us is up (the shell sets this)
     property bool active: true
+    // keep the card mounted even with no player (control center); the empty
+    // state shows "Nothing playing" instead of the card collapsing to 0
+    property bool permanent: false
+    readonly property bool shown: permanent || mprisModule.hasPlayer
     // handy for hosts (the lockscreen) that want to react to the card appearing
     readonly property bool hasPlayer: mprisModule.hasPlayer
     // which surface is showing this card; the per-feature scopes are resolved
@@ -87,7 +91,8 @@ Rectangle {
     }
 
     // Two-buffer image: new cover loads in the background and only
-    // fades in once ready, while the old one fades out -> crossfade,
+    // shows once ready. Default is a crossfade; with `flip` the cover
+    // turns about its vertical axis instead (old face edge-on, new face in).
     component CrossfadeImage: Item {
         id: cf
         property url source
@@ -95,6 +100,49 @@ Rectangle {
         property real maxOpacity: 1
         property int fadeDuration: 420
         property int current: 0          // 0 = nothing, 1 = A, 2 = B
+
+        // flip mode: one animated value (`turn`) drives both faces by transform only, no
+        // opacity layers or shaders, so it stays cheap. 90 degrees = edge-on (zero width).
+        property bool flip: false
+        property int flipDuration: 560
+        property real turn: 1            // 0..0.5 old face turns edge-on, 0.5..1 new face turns in
+        property int outgoing: 0         // buffer turning away (0 = none)
+        property int incoming: 0         // buffer turning in (0 = none)
+        property int lastCurrent: 0      // `current` before the latest swap
+
+        // rotation of buffer n (1 = A, 2 = B); a parked buffer sits edge-on and hidden
+        function angleFor(n) {
+            if (n === incoming) return turn < 0.5 ? -90 : -90 + (turn - 0.5) * 180
+            if (n === outgoing) return turn < 0.5 ? turn * 180 : 90
+            return -90
+        }
+        readonly property real angleA: angleFor(1)
+        readonly property real angleB: angleFor(2)
+
+        onCurrentChanged: {
+            if (!flip) return
+            outgoing = lastCurrent
+            incoming = current
+            lastCurrent = current
+            turn = 0
+            flipAnim.restart()
+        }
+
+        // old face accelerates into the edge, new face decelerates out of it; a phase with
+        // nothing to turn (first cover, or cover cleared) takes no time
+        SequentialAnimation {
+            id: flipAnim
+            NumberAnimation {
+                target: cf; property: "turn"; to: 0.5
+                duration: cf.outgoing !== 0 ? cf.flipDuration * 0.4 : 0
+                easing.type: Easing.InCubic
+            }
+            NumberAnimation {
+                target: cf; property: "turn"; to: 1
+                duration: cf.incoming !== 0 ? cf.flipDuration * 0.6 : 0
+                easing.type: Easing.OutCubic
+            }
+        }
 
         function stage(target, which) {
             if (target.source.toString() === cf.source.toString() && target.status === Image.Ready)
@@ -119,11 +167,17 @@ Rectangle {
             cache: false
             asynchronous: true
             sourceSize: cf.sourceSize
-            visible: opacity > 0
-            opacity: cf.current === 1 ? cf.maxOpacity : 0
-            scale: cf.current === 1 ? 1 : 1.05
-            Behavior on opacity { NumberAnimation { duration: cf.fadeDuration; easing.type: Easing.InOutQuad } }
-            Behavior on scale { NumberAnimation { duration: cf.fadeDuration + 250; easing.type: Easing.OutCubic } }
+            visible: cf.flip ? (cf.angleA > -89.5 && cf.angleA < 89.5) : opacity > 0
+            opacity: (cf.flip || cf.current === 1) ? cf.maxOpacity : 0
+            scale: (cf.flip || cf.current === 1) ? 1 : 1.05
+            transform: Rotation {
+                origin.x: imgA.width / 2
+                origin.y: imgA.height / 2
+                axis { x: 0; y: 1; z: 0 }
+                angle: cf.flip ? cf.angleA : 0
+            }
+            Behavior on opacity { enabled: !cf.flip; NumberAnimation { duration: cf.fadeDuration; easing.type: Easing.InOutQuad } }
+            Behavior on scale { enabled: !cf.flip; NumberAnimation { duration: cf.fadeDuration + 250; easing.type: Easing.OutCubic } }
             onStatusChanged: {
                 if (source.toString() !== cf.source.toString()) return
                 if (status === Image.Ready) cf.current = 1
@@ -138,11 +192,17 @@ Rectangle {
             cache: false
             asynchronous: true
             sourceSize: cf.sourceSize
-            visible: opacity > 0
-            opacity: cf.current === 2 ? cf.maxOpacity : 0
-            scale: cf.current === 2 ? 1 : 1.05
-            Behavior on opacity { NumberAnimation { duration: cf.fadeDuration; easing.type: Easing.InOutQuad } }
-            Behavior on scale { NumberAnimation { duration: cf.fadeDuration + 250; easing.type: Easing.OutCubic } }
+            visible: cf.flip ? (cf.angleB > -89.5 && cf.angleB < 89.5) : opacity > 0
+            opacity: (cf.flip || cf.current === 2) ? cf.maxOpacity : 0
+            scale: (cf.flip || cf.current === 2) ? 1 : 1.05
+            transform: Rotation {
+                origin.x: imgB.width / 2
+                origin.y: imgB.height / 2
+                axis { x: 0; y: 1; z: 0 }
+                angle: cf.flip ? cf.angleB : 0
+            }
+            Behavior on opacity { enabled: !cf.flip; NumberAnimation { duration: cf.fadeDuration; easing.type: Easing.InOutQuad } }
+            Behavior on scale { enabled: !cf.flip; NumberAnimation { duration: cf.fadeDuration + 250; easing.type: Easing.OutCubic } }
             onStatusChanged: {
                 if (source.toString() !== cf.source.toString()) return
                 if (status === Image.Ready) cf.current = 2
@@ -319,7 +379,9 @@ Rectangle {
                     id: artBox
                     width: 47; height: 47
                     radius: 7
-                    color: Theme.transparent
+                    // square cover-art tile; background shows behind the music
+                    // note when nothing is playing
+                    color: mprisModule.artUrl === "" ? Theme.bg1 : Theme.transparent
                     anchors.verticalCenter: parent.verticalCenter
                     clip: true
 
@@ -327,7 +389,8 @@ Rectangle {
                         anchors.fill: parent
                         source: mprisModule.artUrl
                         sourceSize: Qt.size(94 * Config.dpiScale, 94 * Config.dpiScale)
-                        fadeDuration: 380
+                        flip: true
+                        flipDuration: 560
                     }
 
                     Text {

@@ -17,6 +17,7 @@ Item {
   // media player
   MediaPlayer {
     active: box.controlCenter
+    permanent: true
     visualizerValues: shellRoot.visualizerValues
     cavaAvailable: shellRoot.cavaAvailable
   }
@@ -30,7 +31,7 @@ Item {
     buttonFgOff: box.ccButtonFgOff
     controlCenterOpen: box.controlCenter
     mediaAutoOpened: shellRoot.mediaPopupShown
-    hasPlayer: mprisModule.hasPlayer
+    hasPlayer: true   // media card is permanent, so reserve its space always
     playerHeight: box.ccButtonHeight
     notificationPopup: notificationModule.active
     onWifiPanelToggleRequested: box.wifiPanelOpen = !box.wifiPanelOpen
@@ -42,7 +43,7 @@ Item {
     anchors.top: parent.top
     anchors.left: parent.left
     anchors.right: parent.right
-    anchors.topMargin: mprisModule.hasPlayer ? box.ccButtonHeight + 137 : 50
+    anchors.topMargin: box.ccButtonHeight + 137
     anchors.leftMargin: 15
     anchors.rightMargin: 2
 

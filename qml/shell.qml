@@ -640,7 +640,9 @@ ShellRoot {
                   : wifiPanelOpen ? wifiPanelHeight
                   : bluetoothPanelOpen ? bluetoothPanelHeight
                   : controlCenter
-                      ? Math.max((mprisModule.hasPlayer ? 240 : 118) + notifBump)
+                      // media card is permanent in the control center, so the
+                      // full-height layout is always used
+                      ? (240 + notifBump)
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 320
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
@@ -656,9 +658,7 @@ ShellRoot {
         : cliphistOpen ? 28
         : wifiPanelOpen ? 25
         : bluetoothPanelOpen ? 25
-        : controlCenter ? (notificationModule.notifications.length > 0
-          ? (mprisModule.hasPlayer ? 27 : 25)
-          : (mprisModule.hasPlayer ? 26 : 22))
+        : controlCenter ? (notificationModule.notifications.length > 0 ? 27 : 26)
         : spotlight ? 29
         : dashboard ? 27
         : themePicker ? 28
