@@ -99,7 +99,7 @@ into your session at all times. It's not bound to any dotfiles.
 - **Control center**                 - Media player, buttons (WiFi, Silent Notifs, Timer, Bluetooth), volume & brightness sliders, notification stack
   - **Wifi state**                   - List of available networks, hero card, password prompt, forget prompt, USB tethering, network info (band, signal strength and security), refresh networks button etc.
   - **Bluetooth state**              - List of available devices, hero card, tips in footer, refresh devices button etc.
-- **Cliphist (clipboard manager)**   - Search (optional fuzzy search), clipboard image preview, item index status, multi select to delete many items at once (<kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> range, <kbd>Shift</kbd> + <kbd>Space</kbd> pick, <kbd>Del</kbd> to delete), <kbd>Tab</kbd> to full preview the clipboard image/text, <kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> to scroll multi lines clipboard text in full preview
+- **Cliphist (clipboard manager)**   - Search (optional fuzzy search), clipboard image preview, item index status, multi select to delete many items at once (<kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> range, <kbd>Shift</kbd> + <kbd>Space</kbd> pick, <kbd>Del</kbd> to delete), <kbd>Tab</kbd> to full preview the clipboard image/text, <kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> to scroll multi lines clipboard text in full preview, double <kbd>Space</kbd> on a URL item to open it in the browser (`xdg-open`)
 - **Dashboard**                      - Profile image, username, hostname, uptime, battery tile, network tile, calendar tile (including tasks slide), weather tile, disk tile.
 - **Spotlight**                      - List of applications (<kbd>Tab</kbd> to read the long app description), optional fuzzy search for apps, web search (<kbd>Tab</kbd> to expand the full search url), math and shell commands run
 - **DBus notification**              - App icon (optional), summary, body (YES! you can ditch swaync/dunst fully now)
@@ -158,8 +158,10 @@ into your session at all times. It's not bound to any dotfiles.
   and can also delete the item from there. Full preview tab also shows previous/next item type (Image / Text) badges in bottom area,
   only if you toggle off the `separatePreviewTabTypes` (enabled by default).
 
-- Cliphist items can be multi selected through keys, then deleted in one go with <kbd>Del</kbd>:
+- Double-press <kbd>Space</kbd> on an entry that is a URL to open it in your browser with `xdg-open`
+  (works in the list and the full preview). Long URLs are decoded first, so cliphist's truncated preview still opens the real link.
 
+- Cliphist items can be multi selected through keys, then deleted in one go with <kbd>Del</kbd>:
   - <kbd>Shift</kbd> + <kbd>Up</kbd> / <kbd>Shift</kbd> + <kbd>Down</kbd>: mark a range of items, editor style (grows and shrinks from where the range started)
   - <kbd>Shift</kbd> + <kbd>Space</kbd>: mark/unmark the item under the cursor (works in the full preview too, the marked count shows as a chip there)
   - <kbd>Ctrl</kbd> + <kbd>Click</kbd> / <kbd>Shift</kbd> + <kbd>Click</kbd>: same toggle with the mouse

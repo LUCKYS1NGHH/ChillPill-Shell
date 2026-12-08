@@ -20,8 +20,14 @@ Item {
     property int previewSlideDir: 1  // 1 = down/next, -1 = up/prev
     property string previewText: ""  // full decoded content for text preview
     property string previewTargetId: ""  // entry id the in-flight decode is for
+    property string urlTargetId: ""  // entry id the in-flight url decode is for
     property bool pendingG: false
+    property bool pendingSpace: false  // first Space of a double-space (open URL)
     property bool previewReady: false  // true when previewText matches previewTargetId
+    // glitch effect played when a URL is opened with double-space
+    property bool urlFxActive: false
+    property real urlFxP: 0  // 0..1, driven by a single NumberAnimation
+    readonly property var fxTints: ["#00ffff", "#ff00ff", "#ffff00"]
     // only the head of a long entry is matched: rows elide it anyway and a big
     // history has to stay fast on every keystroke
     readonly property int fuzzyLabelChars: 120
@@ -48,6 +54,9 @@ Item {
             searchInput.text = ""
             selectedIndex = 0
             clearMarks()
+            pendingSpace = false
+            spaceSeqTimer.stop()
+            stopUrlFx()
             searchInput.forceActiveFocus()
         }
     }
@@ -55,6 +64,8 @@ Item {
     onSearchQueryChanged: {
         rebuildFilteredModel()
         selectedIndex = 0
+        root.pendingSpace = false
+        spaceSeqTimer.stop()
     }
 
     onFullPreviewChanged: {
@@ -65,6 +76,8 @@ Item {
     }
 
     onSelectedIndexChanged: {
+        root.pendingSpace = false
+        spaceSeqTimer.stop()
         if (fullPreview) syncPreviewContent()
     }
 
@@ -201,6 +214,58 @@ Item {
         copyProc.command = ["sh", "-c", "cliphist decode " + entry.id + " | wl-copy"]
         copyProc.startDetached()
         root.closeRequested()
+    }
+
+    // a cliphist preview that is exactly one http(s) URL; www. hosts get a scheme
+    function urlFromText(text) {
+        let s = String(text === undefined || text === null ? "" : text).trim()
+        if (s.length === 0 || s.length > 8192 || /\s/.test(s)) return ""
+        if (s.startsWith("<") && s.endsWith(">")) s = s.slice(1, -1).trim()
+        if (/^www\.\S+$/i.test(s)) s = "https://" + s
+        return /^https?:\/\/\S+$/i.test(s) ? s : ""
+    }
+
+    // the list preview is truncated, so this only decides whether an entry can
+    // be treated as a link (the full URL is decoded before opening)
+    function urlFromLabel(label) {
+        return root.urlFromText(label)
+    }
+
+    function selectedUrl() {
+        let idx = root.selectedIndex
+        if (idx < 0 || idx >= listModel.count) return ""
+        let entry = listModel.get(idx)
+        return entry ? root.urlFromLabel(entry.label) : ""
+    }
+
+    // the highlighted item is a URL, with or without search text
+    function canOpenUrlHere() {
+        return root.selectedUrl().length > 0
+    }
+
+    function startUrlFx() {
+        root.urlFxP = 0
+        root.urlFxActive = true
+        urlFxAnim.restart()
+    }
+
+    function stopUrlFx() {
+        urlFxAnim.stop()
+        root.urlFxActive = false
+        root.urlFxP = 0
+    }
+
+    // decode first: cliphist list elides long URLs with an ellipsis
+    function openSelectedUrl() {
+        if (root.urlFxActive) return
+        let idx = root.selectedIndex
+        if (idx < 0 || idx >= listModel.count) return
+        let entry = listModel.get(idx)
+        if (!entry || entry.imagePath) return
+        root.urlTargetId = entry.id
+        urlDecodeProc.command = ["cliphist", "decode", entry.id]
+        urlDecodeProc.running = false
+        urlDecodeProc.running = true
     }
 
     // cliphist ids are plain numbers, some versions use "b64:<hash>" for binary
@@ -362,6 +427,11 @@ Item {
             root.pendingG = false
             gSeqTimer.stop()
         }
+        // a Space only counts while it is part of a quick double press
+        if (root.pendingSpace && event.key !== Qt.Key_Space) {
+            root.pendingSpace = false
+            spaceSeqTimer.stop()
+        }
         if (event.key === Qt.Key_Down) {
             if (event.modifiers & Qt.ShiftModifier) {
                 if (root.fullPreview) root.scrollPreview(1)
@@ -388,6 +458,17 @@ Item {
             if (event.modifiers & Qt.ShiftModifier) {
                 root.toggleMarkAt(root.selectedIndex)
                 event.accepted = true
+            } else if (root.fullPreview && root.selectedUrl().length > 0) {
+                // double-space opens the selected URL in the browser
+                event.accepted = true
+                if (root.pendingSpace) {
+                    root.pendingSpace = false
+                    spaceSeqTimer.stop()
+                    root.openSelectedUrl()
+                } else {
+                    root.pendingSpace = true
+                    spaceSeqTimer.restart()
+                }
             }
         } else if (event.key === Qt.Key_Tab) {
             console.log("Tab key clicked for clipboard full preview")
@@ -415,6 +496,27 @@ Item {
         id: gSeqTimer
         interval: 600
         onTriggered: root.pendingG = false
+    }
+
+    // one animation on the render thread clock: smooth, no per-frame JS
+    NumberAnimation {
+        id: urlFxAnim
+        target: root
+        property: "urlFxP"
+        from: 0
+        to: 1
+        duration: 240
+        easing.type: Easing.Linear
+        onFinished: {
+            root.stopUrlFx()
+            root.closeRequested()
+        }
+    }
+
+    Timer {
+        id: spaceSeqTimer
+        interval: 400
+        onTriggered: root.pendingSpace = false
     }
 
     Timer {
@@ -556,6 +658,26 @@ Item {
         running: false
     }
 
+    Process {
+        id: openUrlProc
+        running: false
+    }
+
+    Process {
+        id: urlDecodeProc
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (urlDecodeProc.command[2] !== root.urlTargetId) return
+                let url = root.urlFromText(this.text)
+                if (url === "") return
+                openUrlProc.command = ["xdg-open", url]
+                openUrlProc.startDetached()
+                root.startUrlFx()
+            }
+        }
+    }
+
     // detect whether wl-clipboard (wl-copy) is available; copy/paste breaks without it
     Process {
         id: wlClipboardCheck
@@ -649,7 +771,59 @@ Item {
                 clip: true
                 readOnly: fullPreview
 
-                onTextChanged: root.searchQuery = text
+                // last text seen, and a guard for edits made by the code itself
+                property string prevText: ""
+                property bool selfEdit: false
+                function setTextQuiet(t) {
+                    selfEdit = true
+                    text = t
+                    selfEdit = false
+                    prevText = t
+                }
+
+                onTextChanged: {
+                    if (selfEdit) return
+                    const hasUrl = root.canOpenUrlHere()
+                    const typedSpace = text === prevText + " "
+
+                    // Space is a text key for TextInput. While a URL is selected,
+                    // a leading double-space on an empty search is the open gesture.
+                    if (text.length > 0 && text.trim().length === 0 && hasUrl) {
+                        setTextQuiet("")
+                        root.searchQuery = ""
+                        if (root.pendingSpace) {
+                            root.pendingSpace = false
+                            spaceSeqTimer.stop()
+                            root.openSelectedUrl()
+                        } else {
+                            root.pendingSpace = true
+                            spaceSeqTimer.restart()
+                        }
+                        return
+                    }
+
+                    // With search text a single space still types normally (multi-word
+                    // search), a quick second space opens the highlighted URL instead.
+                    if (typedSpace && hasUrl && text.trim().length > 0) {
+                        if (root.pendingSpace) {
+                            root.pendingSpace = false
+                            spaceSeqTimer.stop()
+                            setTextQuiet(prevText.replace(/\s+$/, ""))
+                            root.openSelectedUrl()
+                            return
+                        }
+                        root.pendingSpace = true
+                        spaceSeqTimer.restart()
+                    } else if (root.pendingSpace) {
+                        root.pendingSpace = false
+                        spaceSeqTimer.stop()
+                    }
+
+                    prevText = text
+                    // trailing spaces never reach the filter: the query stays the same,
+                    // so the results and the selection don't move under the gesture
+                    root.searchQuery = text.replace(/\s+$/, "")
+                }
 
                 Text {
                     text: "search items..."
@@ -703,7 +877,7 @@ Item {
                         }
                         readonly property string currentEntryId: entry ? entry.id : ""
                         readonly property bool currentIsImage: entry ? !!entry.imagePath : false
-
+                        readonly property bool currentIsUrl: entry ? root.urlFromLabel(entry.label) !== "" : false
                         // raw neighbours in the list, the side badges tell what type
                         // the previous / next row holds before you move to it
                         readonly property var prevEntry: root.selectedIndex > 0 ? listModel.get(root.selectedIndex - 1) : null
@@ -1031,6 +1205,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignHCenter
                                 text: (root.selectedIndex + 1) + " / " + listModel.count
+                                      + (currentIsUrl ? " • double-space to open" : "")
                                       + (currentIsImage ? " • drag to drop" : root.previewText.split("\n").length >= 8 ? " • Shift + Up/Down to scroll" : "")
                                 color: Theme.fg3
                                 font { family: Theme.fontFamily; pixelSize: 10; weight: 300 }
@@ -1046,6 +1221,54 @@ Item {
 
                             property real slideY: 0
                             transform: Translate { y: previewContent.slideY }
+
+                            // launch progress, content fades while the link leaves (no scaling, big text is costly)
+                            readonly property real fxP: root.urlFxActive ? root.urlFxP : 0
+                            opacity: 1 - fxP * 0.5
+
+                            // overlays only over this item's content
+                            Rectangle {
+                                z: 50
+                                anchors.fill: parent
+                                visible: root.urlFxActive
+                                color: Theme.accent
+                                opacity: 0.12 * (1 - previewContent.fxP)
+                            }
+                            Rectangle {
+                                z: 50
+                                visible: root.urlFxActive
+                                x: parent.width - 30 - previewContent.fxP * previewContent.fxP * 80 - width
+                                y: 14 - previewContent.fxP * previewContent.fxP * 50
+                                width: 8 + previewContent.fxP * 50
+                                height: 1
+                                color: Theme.accent
+                                opacity: 1 - previewContent.fxP
+                            }
+                            Text {
+                                z: 50
+                                visible: root.urlFxActive
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: 8
+                                anchors.rightMargin: 8
+                                text: "\uf08e"
+                                color: Theme.accent
+                                scale: 1 + previewContent.fxP * 1.2
+                                opacity: 1 - Math.max(0, previewContent.fxP - 0.6) * 2.5
+                                transform: Translate {
+                                    x: previewContent.fxP * previewContent.fxP * 80
+                                    y: -previewContent.fxP * previewContent.fxP * 50
+                                }
+                                font { family: Theme.nerdFontFamily; pixelSize: 12 }
+                            }
+                            Rectangle {
+                                z: 50
+                                visible: root.urlFxActive
+                                anchors.bottom: parent.bottom
+                                height: 2
+                                width: parent.width * previewContent.fxP
+                                color: Theme.accent
+                            }
 
                             // image preview
                             Image {
@@ -1329,6 +1552,7 @@ Item {
             removeDisplaced: Transition { NumberAnimation { properties: "y"; duration: 150; easing.type: Easing.OutCubic } }
 
             delegate: Rectangle {
+                id: rowItem
                 width: listView.width
                 height: root.isCollapsing(model.id) ? 5 : (model.imagePath ? 55 : 30)
                 radius: 7
@@ -1336,6 +1560,11 @@ Item {
                 clip: true
                 opacity: root.isCollapsing(model.id) ? 0 : 1
                 scale: root.isCollapsing(model.id) ? 0.75 : 1
+                readonly property bool isUrl: !model.imagePath && root.urlFromLabel(model.label) !== ""
+                // the effect lives on this one row only
+                readonly property bool fxHere: root.urlFxActive && index === root.selectedIndex
+                // 0..1 launch progress, only for the row being opened
+                readonly property real fxP: fxHere ? root.urlFxP : 0
 
                 Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -1371,7 +1600,9 @@ Item {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: 12
-                    anchors.rightMargin: 8
+                    opacity: 1 - parent.fxP * 0.7
+                    transform: Translate { x: rowItem.fxP * rowItem.fxP * 28 }
+                    anchors.rightMargin: parent.isUrl ? 26 : 8
                     // StyledText only while fuzzy, plain text needs no escaping
                     textFormat: Config.cliphistFuzzySearch && searchQuery.length > 0
                         ? Text.StyledText : Text.PlainText
@@ -1380,6 +1611,59 @@ Item {
                     color: Theme.fg
                     font { family: Theme.fontFamily; pixelSize: 10 }
                     elide: Text.ElideRight
+                }
+
+                // launch flash
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    visible: parent.fxHere
+                    color: Theme.accent
+                    opacity: 0.25 * (1 - parent.fxP)
+                }
+                // speed line behind the icon, a plain rect that only grows
+                Rectangle {
+                    visible: parent.fxHere
+                    x: parent.width - 18 - parent.fxP * parent.fxP * 66 - width
+                    y: parent.height / 2 - parent.fxP * parent.fxP * 14
+                    width: 6 + parent.fxP * 34
+                    height: 1
+                    color: Theme.accent
+                    opacity: 1 - parent.fxP
+                }
+                // icon shoots out up-right, moved by a transform so no relayout
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: parent.fxHere
+                    text: "\uf08e"
+                    color: Theme.accent
+                    scale: 1 + parent.fxP * 0.8
+                    opacity: 1 - Math.max(0, parent.fxP - 0.6) * 2.5
+                    transform: Translate {
+                        x: rowItem.fxP * rowItem.fxP * 66
+                        y: -rowItem.fxP * rowItem.fxP * 14
+                    }
+                    font { family: Theme.nerdFontFamily; pixelSize: 9 }
+                }
+                // load line under the row
+                Rectangle {
+                    visible: parent.fxHere
+                    anchors.bottom: parent.bottom
+                    height: 2
+                    width: parent.width * parent.fxP
+                    color: Theme.accent
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: parent.isUrl && !parent.fxHere
+                    text: "\uf08e" // nf-fa-external-link
+                    color: index === root.selectedIndex ? Theme.fg3 : Theme.fg5
+                    font { family: Theme.nerdFontFamily; pixelSize: 9 }
                 }
 
                 MouseArea {
