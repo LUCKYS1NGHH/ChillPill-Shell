@@ -26,10 +26,9 @@ Singleton {
 
     // cheap reject, so a missing character doesn't turn into a full scan
     function containsAll(needle, hay) {
-        const missing = {}
-        for (let n = 0; n < needle.length; n++) missing[needle[n]] = true
-        for (let h = 0; h < hay.length; h++) delete missing[hay[h]]
-        for (const c in missing) return false
+        for (let n = 0; n < needle.length; n++) {
+            if (hay.indexOf(needle[n]) < 0) return false
+        }
         return true
     }
 
@@ -40,6 +39,7 @@ Singleton {
         if (!root.containsAll(needle, hay)) return null
         let best = null
         let bestSpan = Infinity
+        let exhausted = false
         for (let s = 0; s < hay.length; s++) {
             if (hay[s] !== needle[0]) continue
             const pos = [s]
@@ -52,12 +52,16 @@ Singleton {
                     if (hay[at] === needle[n]) { found = at; break }
                     at++
                 }
+                // ran off the end: the earliest chain from this start can't finish,
+                // so no later start can either (its matches only land further right)
+                if (found < 0) { ok = false; exhausted = true; break }
                 // a window this long already loses to the best one
-                if (found < 0 || found - s + 1 >= bestSpan) { ok = false; break }
+                if (found - s + 1 >= bestSpan) { ok = false; break }
                 pos.push(found)
                 end = found
                 at = found + 1
             }
+            if (exhausted) break
             if (!ok) continue
             const span = end - s + 1
             if (span < bestSpan) {
@@ -125,14 +129,19 @@ Singleton {
     // match most of the list
     function best(needle, hay) {
         let positions = root.ordered(needle, hay)
+        let score = positions === null ? 0 : root.quality(positions, hay.length)
         if (needle.length >= 3) {
             const loose = root.scattered(needle, hay)
-            if (loose && (positions === null
-                || root.quality(loose, hay.length) > root.quality(positions, hay.length)))
-                positions = loose
+            if (loose) {
+                const looseScore = root.quality(loose, hay.length)
+                if (positions === null || looseScore > score) {
+                    positions = loose
+                    score = looseScore
+                }
+            }
         }
         if (positions === null) return null
-        return { score: root.quality(positions, hay.length), positions: positions }
+        return { score: score, positions: positions }
     }
 
     function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
@@ -140,10 +149,12 @@ Singleton {
     // wrap the given indices in <b> tags, for Text.StyledText
     function highlight(s, positions) {
         if (!positions || positions.length === 0) return root.esc(s)
+        const marked = []
+        for (let k = 0; k < positions.length; k++) marked[positions[k]] = true
         let out = ""
         let bold = false
         for (let i = 0; i <= s.length; i++) {
-            const hit = i < s.length && positions.indexOf(i) >= 0
+            const hit = i < s.length && marked[i] === true
             if (hit && !bold) { out += "<b>"; bold = true }
             else if (!hit && bold) { out += "</b>"; bold = false }
             if (i < s.length) out += root.esc(s[i])
