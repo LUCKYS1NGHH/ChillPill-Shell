@@ -228,7 +228,7 @@ Scope {
         if (failed)
             return "wrong password \uf444 " + failCount + (failCount === 1 ? " attempt" : " attempts");
         if (pamRisky)
-            return "pam counts earlier failures  \u00b7  enter again to submit";
+            return "pam counts earlier failures \uf444 enter again to submit";
         return "Enter to unlock \uf444 Esc to clear \uf444 Ctrl+V to " + (root.reveal ? "hide" : "peek");
     }
     readonly property string detectedWallpaper: {
@@ -1046,10 +1046,11 @@ Scope {
                                             // password pill
                                             Rectangle {
                                                 id: field
-                                                width: parent.width
-                                                height: 44
+                                                width: parent.width - 20
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                height: 42
                                                 radius: height / 2
-                                                color: Qt.rgba(th.fg.r, th.fg.g, th.fg.b, 0.10)
+                                                color: Theme.bg2
                                                 border.width: 1
                                                 border.color: (root.failed || root.lockedOut) ? th.error : Qt.rgba(th.fg.r, th.fg.g, th.fg.b, 0.06)
 
@@ -1070,6 +1071,74 @@ Scope {
                                                             typePulse.restart();
                                                     }
                                                 }
+
+                                                // error mark: lives inside the field, pops in + wiggles on a wrong password.
+                                                // transforms/opacity only (no shaders, no layers), so it stays GPU-cheap
+                                                Item {
+                                                    id: errMark
+                                                    readonly property bool on: root.failed || root.lockedOut
+                                                    width: 22
+                                                    height: 22
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: 12
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    opacity: on ? 1 : 0
+                                                    scale: on ? 1 : 0.4
+                                                    visible: opacity > 0
+
+                                                    Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 3.2 } }
+
+                                                    Connections {
+                                                        target: root
+                                                        function onShake() {
+                                                            wiggle.restart();
+                                                            ping.restart();
+                                                        }
+                                                    }
+
+                                                    // one soft ring that expands and fades, once per miss
+                                                    Rectangle {
+                                                        id: ring
+                                                        anchors.centerIn: parent
+                                                        width: 20
+                                                        height: 20
+                                                        radius: 10
+                                                        color: "transparent"
+                                                        border.width: 2
+                                                        border.color: th.error
+                                                        opacity: 0
+                                                        scale: 1
+                                                    }
+
+                                                    I {
+                                                        id: errGlyph
+                                                        anchors.centerIn: parent
+                                                        text: "\uf071"
+                                                        color: th.error
+                                                        font.pixelSize: 16
+                                                        transformOrigin: Item.Center
+                                                    }
+
+                                                    SequentialAnimation {
+                                                        id: wiggle
+                                                        NumberAnimation { target: errGlyph; property: "rotation"; to: -20; duration: 150 }
+                                                        NumberAnimation { target: errGlyph; property: "rotation"; to: 16; duration: 200 }
+                                                        NumberAnimation { target: errGlyph; property: "rotation"; to: -10; duration: 170 }
+                                                        NumberAnimation { target: errGlyph; property: "rotation"; to: 5; duration: 140 }
+                                                        NumberAnimation { target: errGlyph; property: "rotation"; to: 0; duration: 140 }
+                                                    }
+
+                                                    ParallelAnimation {
+                                                        id: ping
+                                                        NumberAnimation { target: ring; property: "scale"; from: 0.8; to: 2; duration: 420; easing.type: Easing.OutCubic }
+                                                        SequentialAnimation {
+                                                            NumberAnimation { target: ring; property: "opacity"; to: 0.55; duration: 40 }
+                                                            NumberAnimation { target: ring; property: "opacity"; to: 0; duration: 380; easing.type: Easing.OutCubic }
+                                                        }
+                                                    }
+                                                }
+
 
                                                 // centered placeholder, fades out once you type
                                                 T {
@@ -1109,7 +1178,7 @@ Scope {
                                                         visible: opacity > 0
 
                                                         Behavior on x {
-                                                            NumberAnimation { duration: 230; easing.type: Easing.OutCubic }
+                                                            NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
                                                         }
                                                         Behavior on opacity {
                                                             NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -1146,15 +1215,15 @@ Scope {
 
                                                                 Behavior on pop {
                                                                     NumberAnimation {
-                                                                        duration: dot.present ? 290 : 170
+                                                                        duration: dot.present ? 130 : 80
                                                                         easing.type: dot.present ? Easing.OutBack : Easing.InCubic
-                                                                        easing.overshoot: 2.2
+                                                                        easing.overshoot: 3.0
                                                                     }
                                                                 }
 
                                                                 // colours glide as dots age instead of stepping on every key
                                                                 Behavior on color {
-                                                                    ColorAnimation { duration: 190; easing.type: Easing.OutCubic }
+                                                                    ColorAnimation { duration: 120; easing.type: Easing.OutCubic }
                                                                 }
                                                             }
                                                         }
@@ -1312,20 +1381,12 @@ Scope {
                                                 width: parent.width
                                                 spacing: 6
 
-                                                I {
-                                                    visible: root.failed || root.lockedOut
-                                                    text: "\uf071"
-                                                    color: th.error
-                                                    font.pixelSize: 16
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-
                                                 T {
                                                     Layout.fillWidth: true
                                                     Layout.alignment: Qt.AlignVCenter
                                                     horizontalAlignment: Text.AlignHCenter
                                                     wrapMode: Text.WordWrap
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: 11
                                                     color: (root.failed || root.lockedOut) ? th.error : th.sub
                                                     text: root.statusText
                                                 }
