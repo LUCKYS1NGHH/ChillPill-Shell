@@ -106,7 +106,7 @@ RowLayout {
     }
 
     font.family: Theme.nerdFontFamily
-    font.pixelSize: 10 * Config.pillScale
+    font.pixelSize: 11 * Config.pillScale
   }
 
   MouseArea {
@@ -126,7 +126,7 @@ RowLayout {
     color: fg
 
     font {
-      pixelSize: 10 * Config.pillScale
+      pixelSize: 11 * Config.pillScale
       family: Theme.fontFamily
       weight: 500
     }

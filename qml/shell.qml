@@ -629,7 +629,7 @@ ShellRoot {
                      : wallpaperSwitcherOpen ? 600
                      : cliphistOpen ? 440
                      : mediaPopupShown ? 335
-                     : row.implicitWidth + (12 * Config.pillScale) + (Config.pillOnHover || !hovered ? 56 : 68) * Config.pillScale
+                     : row.implicitWidth + (16 * Config.pillScale) + (Config.pillOnHover || !hovered ? 56 : 68) * Config.pillScale
 
       readonly property real baseHeight: activeOsd === "battery" ? osdHeight
                   : activeOsd === "timer" ? osdHeight
@@ -651,7 +651,7 @@ ShellRoot {
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94
-                  : (row.implicitHeight * Config.pillScale) + (Config.pillNotch ? 4 : 0) + 10
+                  : (row.implicitHeight * Config.pillScale) + (Config.pillNotch ? 4 : 0) + 14
 
       readonly property real baseRadius: notificationModule.active ? 99
         : cliphistOpen && cliphistPreviewing ? 33

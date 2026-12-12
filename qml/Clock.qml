@@ -37,7 +37,7 @@ Text {
   font {
     family: Theme.fontFamily
     weight: 500
-    pixelSize: 10 * Config.pillScale
+    pixelSize: 11 * Config.pillScale
     letterSpacing: -0.5
   }
 }

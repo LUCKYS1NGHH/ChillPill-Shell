@@ -24,13 +24,13 @@ RowLayout {
     Text {
         text: root.icon
         color: Theme.fg
-        font { family: Theme.nerdFontFamily; pixelSize: 10 }
+        font { family: Theme.nerdFontFamily; pixelSize: 11 }
     }
 
     // percentage
     Text {
         text: Math.round(root.percent * 100) + "%"
         color: Theme.fg
-        font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+        font { family: Theme.fontFamily; pixelSize: 11; weight: 500 }
     }
 }

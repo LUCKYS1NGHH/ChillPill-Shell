@@ -4,7 +4,7 @@ import QtQuick.Layouts
 RowLayout {
   id: root
   property string fg: Theme.fg
-  property int fontSize: 10 * Config.pillScale
+  property int fontSize: 11 * Config.pillScale
   property var battery: box.battery
   property bool charging: box.charging
   property bool hasBattery: box.hasBattery

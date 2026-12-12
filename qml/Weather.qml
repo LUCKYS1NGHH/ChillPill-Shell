@@ -18,7 +18,7 @@ Item {
     Text {
       text: WeatherModule.iconGlyph
       color: clickable ? fg : WeatherModule.iconColor
-      font { family: Config.nerdFontFamily; pixelSize: clickable ? 12 : 12 * Config.pillScale }
+      font { family: Config.nerdFontFamily; pixelSize: clickable ? 13 : 13 * Config.pillScale }
       anchors.verticalCenter: parent.verticalCenter
     }
     Text {
@@ -26,7 +26,7 @@ Item {
           : WeatherModule.isError ? "!"
           : Math.round(WeatherModule.temp) + WeatherModule.tempUnit
       color: WeatherModule.isError ? Theme.warning : fg
-      font { family: WeatherModule.isError ? Config.nerdFontFamily : Theme.fontFamily; pixelSize: clickable ? 10 : 10 * Config.pillScale; weight: 400 }
+      font { family: WeatherModule.isError ? Config.nerdFontFamily : Theme.fontFamily; pixelSize: clickable ? 11 : 11 * Config.pillScale; weight: 400 }
       anchors.verticalCenter: parent.verticalCenter
     }
   }

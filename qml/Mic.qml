@@ -23,13 +23,13 @@ RowLayout {
     text: root.icon
     color: root.muted ? Theme.mutedFg : Theme.fg
     font.family: Theme.nerdFontFamily
-    font.pixelSize: 10 * Config.pillScale
+    font.pixelSize: 11 * Config.pillScale
   }
 
   Text {
     text: root.ready ? (root.muted ? "0%" : root.vol + "%") : "-"
     color: Theme.fg
-    font { pixelSize: 10 * Config.pillScale; family: Theme.fontFamily; weight: 500 }
+    font { pixelSize: 11 * Config.pillScale; family: Theme.fontFamily; weight: 500 }
   }
 
   PwObjectTracker { objects: [root.source] }

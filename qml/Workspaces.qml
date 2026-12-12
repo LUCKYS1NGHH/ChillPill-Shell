@@ -34,7 +34,7 @@ RowLayout {
         color: wsButton.isActive ? Theme.white : Theme.wsInactiveFg
         font {
           family: Theme.fontFamily
-          pixelSize: 9 * Config.pillScale
+          pixelSize: 10 * Config.pillScale
           weight: 400
         }
       }
