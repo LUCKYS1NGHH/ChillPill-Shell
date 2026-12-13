@@ -412,14 +412,14 @@ Rectangle {
                     width: Math.max(0, parent.width - artBox.width
                                     - (controls.visible ? controls.width : 0)
                                     - parent.spacing * 2)
-                    spacing: 4
+                    spacing: 5
 
                     // title: marquee when Config.marqueeMediaText, else elided text
                     Item {
                         id: titleHolder
                         width: parent.width
-                        // two lines when wrapping, single line for the marquee
-                        height: mediaCard.wantMarquee ? 15 : 28
+                        // same slot in both modes so the title/artist gap matches
+                        height: 29
 
                         Text {
                             id: titleText
@@ -432,7 +432,7 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
+                            verticalAlignment: Text.AlignBottom
                             visible: !mediaCard.wantMarquee
                             onTextChanged: titleSwap.restart()
                         }
@@ -441,7 +441,7 @@ Rectangle {
                             id: titleMarquee
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.bottom: parent.bottom
                             visible: mediaCard.wantMarquee
                             maxWidth: width
                             text: mprisModule.track !== "" ? mprisModule.track : "Nothing playing"
@@ -467,7 +467,8 @@ Rectangle {
                     Item {
                         id: artistHolder
                         width: parent.width
-                        height: mediaCard.wantMarquee ? 13 : 22
+                        // same slot in both modes so the title/artist gap matches
+                        height: 24
 
                         Text {
                             id: artistText
@@ -480,6 +481,7 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
+                            verticalAlignment: Text.AlignTop
                             visible: !mediaCard.wantMarquee
                             onTextChanged: artistSwap.restart()
                         }
@@ -488,7 +490,7 @@ Rectangle {
                             id: artistMarquee
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top
                             visible: mediaCard.wantMarquee
                             maxWidth: width
                             text: mprisModule.artist
