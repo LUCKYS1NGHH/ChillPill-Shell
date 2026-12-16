@@ -560,9 +560,23 @@ ShellRoot {
         if (!controlCenter) { wifiPanelOpen = false; bluetoothPanelOpen = false }
       }
 
+      // true when the status coverage was raised by a low-battery threshold
+      property bool batteryLowAlert: false
+
+      // low battery thresholds, only while discharging
+      onBatteryLevelChanged: {
+        if (hasBattery && !charging && (batteryLevel === 20 || batteryLevel === 10)) {
+          batteryLowAlert = true
+          if (!box.controlCenter) box.activeOsd = "battery"
+          osdHideTimer.interval = 3000
+          osdHideTimer.restart()
+        }
+      }
+
       onChargingChanged: {
+        batteryLowAlert = false
         if (!box.controlCenter) box.activeOsd = "battery"
-        osdHideTimer.interval = Config.osdDuration
+        osdHideTimer.interval = 3000
         osdHideTimer.restart()
         console.log("charging:", box.charging, "level:", box.batteryLevel)
       }
@@ -615,7 +629,7 @@ ShellRoot {
       readonly property real bluetoothPanelBoxWidth: 340
       readonly property real bluetoothPanelHeight: 350
 
-      readonly property real baseWidth: activeOsd === "battery" ? osdWidth
+      readonly property real baseWidth: activeOsd === "battery" ? 300
                      : activeOsd === "timer" ? osdWidth
                      : activeOsd === "volume" ? osdWidth
                      : activeOsd === "brightness" ? osdWidth
@@ -631,7 +645,7 @@ ShellRoot {
                      : mediaPopupShown ? 335
                      : row.implicitWidth + (16 * Config.pillScale) + (Config.pillOnHover || !hovered ? 56 : 68) * Config.pillScale
 
-      readonly property real baseHeight: activeOsd === "battery" ? osdHeight
+      readonly property real baseHeight: activeOsd === "battery" ? 96
                   : activeOsd === "timer" ? osdHeight
                   : activeOsd === "volume" ? osdHeight
                   : activeOsd === "brightness" ? osdHeight
@@ -663,6 +677,7 @@ ShellRoot {
         : dashboard ? 27
         : themePicker ? 28
         : wallpaperSwitcherOpen ? 30
+        : activeOsd === "battery" ? 22
         : activeOsd !== "" ? 20
         : powerMenu ? 22
         : mediaPopupShown ? 23
@@ -817,14 +832,17 @@ ShellRoot {
           barWidth: 100
       }
 
-      // battery
-      OsdBar {
+      // battery status coverage
+      BatterySC {
         active: box.activeOsd === "battery"
-        icon: box.batteryIcon
-        iconColor: box.batteryIconColor
-        valueText: box.charging ? "Charging" : "Charging stopped"
-        barWidth: 0
-        spacing: 5 // gap between battery icon and text
+        level: box.batteryLevel
+        charging: box.charging
+        lowAlert: box.batteryLowAlert
+        timeToFull: box.battery ? box.battery.timeToFull : 0
+        timeToEmpty: box.battery ? box.battery.timeToEmpty : 0
+        energyRate: box.battery ? box.battery.energyRate : 0
+        idleIcon: box.batteryIcon
+        accent: box.batteryIconColor
       }
 
       // timer end
