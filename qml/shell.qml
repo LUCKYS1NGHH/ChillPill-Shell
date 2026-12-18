@@ -1498,10 +1498,17 @@ ShellRoot {
       }
 
       Text {
+        id: fsVolText
         text: fsVolume.volModule ? (fsVolume.volModule.muted ? "muted" : fsVolume.volModule.intendedVol + "%") : ""
         color: Theme.fg
         font { family: Theme.fontFamily; pixelSize: 10 * box.dpi; weight: 600 }
         Layout.alignment: Qt.AlignVCenter
+        onTextChanged: fsVolPulse.restart()
+        SequentialAnimation {
+          id: fsVolPulse
+          NumberAnimation { target: fsVolText; property: "scale"; to: 0.9; duration: 60; easing.type: Easing.OutQuad }
+          NumberAnimation { target: fsVolText; property: "scale"; to: 1.0; duration: 120; easing.type: Easing.OutQuad }
+        }
       }
     }
   }
@@ -1541,10 +1548,17 @@ ShellRoot {
       }
 
       Text {
+        id: fsBrightText
         text: Math.round(brightnessModule.percent * 100) + "%"
         color: Theme.fg
         font { family: Theme.fontFamily; pixelSize: 10 * box.dpi; weight: 600 }
         Layout.alignment: Qt.AlignVCenter
+        onTextChanged: fsBrightPulse.restart()
+        SequentialAnimation {
+          id: fsBrightPulse
+          NumberAnimation { target: fsBrightText; property: "scale"; to: 0.9; duration: 60; easing.type: Easing.OutQuad }
+          NumberAnimation { target: fsBrightText; property: "scale"; to: 1.0; duration: 120; easing.type: Easing.OutQuad }
+        }
       }
     }
   }
