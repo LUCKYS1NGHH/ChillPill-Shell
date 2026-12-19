@@ -108,15 +108,19 @@ Row {
       MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
-        enabled: !isCustom && modelData === "volume"
+        enabled: !isCustom && (modelData === "volume" || modelData === "brightness")
         cursorShape: Qt.PointingHandCursor
         onWheel: (wheel) => {
-          if (isCustom || modelData !== "volume" || !moduleLoader.item
-              || !moduleLoader.item.ready) return
+          if (isCustom || !moduleLoader.item) return
           const m = moduleLoader.item
           const dir = wheel.angleDelta.y > 0 ? 1 : -1
-          const next = Math.max(0, Math.min(Config.maxVolume, m.intendedVol + dir * 5))
-          if (next !== m.intendedVol) m.setVolume(next)
+          if (modelData === "volume") {
+            if (!m.ready) return
+            const next = Math.max(0, Math.min(Config.maxVolume, m.intendedVol + dir * 5))
+            if (next !== m.intendedVol) m.setVolume(next)
+          } else if (modelData === "brightness") {
+            m.adjust(dir)
+          } else return
           wheel.accepted = true
         }
       }

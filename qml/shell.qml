@@ -707,11 +707,14 @@ ShellRoot {
         onExited: box.hovered = false
 
         onWheel: (wheel) => {
-          if (box.activeOsd !== "volume" || !volumeOsdHover.hovered
-              || !box.volumeModule || !box.volumeModule.ready) return
           const dir = wheel.angleDelta.y > 0 ? 1 : -1
-          const next = Math.max(0, Math.min(Config.maxVolume, box.volumeModule.intendedVol + dir * 5))
-          if (next !== box.volumeModule.intendedVol) box.volumeModule.setVolume(next)
+          if (box.activeOsd === "volume" && volumeOsdHover.hovered
+              && box.volumeModule && box.volumeModule.ready) {
+            const next = Math.max(0, Math.min(Config.maxVolume, box.volumeModule.intendedVol + dir * 5))
+            if (next !== box.volumeModule.intendedVol) box.volumeModule.setVolume(next)
+          } else if (box.activeOsd === "brightness" && brightnessOsdHover.hovered) {
+            brightnessModule.adjust(dir)
+          } else return
           osdHideTimer.interval = Config.osdDuration
           osdHideTimer.restart()
           wheel.accepted = true
@@ -843,11 +846,18 @@ ShellRoot {
 
       // brightness
       OsdBar {
+          id: brightnessOsd
           active: box.activeOsd === "brightness"
           icon: brightnessModule.icon
           percent: brightnessModule.percent
           valueText: Math.round(brightnessModule.percent * 100) + "%"
           barWidth: 100
+      }
+
+      HoverHandler {
+        id: brightnessOsdHover
+        target: brightnessOsd
+        cursorShape: Qt.ArrowCursor
       }
 
       // battery status coverage

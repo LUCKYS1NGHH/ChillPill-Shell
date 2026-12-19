@@ -20,6 +20,12 @@ RowLayout {
 
     onBrightnessChanged: brightnessUpdated()
 
+    function adjust(delta) {
+        if (maxBrightness <= 0) return
+        const step = Math.max(1, Math.round(maxBrightness * 0.05))
+        BrightnessMonitor.setBrightness(Math.max(0, Math.min(maxBrightness, brightness + delta * step)))
+    }
+
     // icon
     Text {
         text: root.icon
