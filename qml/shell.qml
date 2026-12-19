@@ -706,6 +706,17 @@ ShellRoot {
         onEntered: box.hovered = true
         onExited: box.hovered = false
 
+        onWheel: (wheel) => {
+          if (box.activeOsd !== "volume" || !volumeOsdHover.hovered
+              || !box.volumeModule || !box.volumeModule.ready) return
+          const dir = wheel.angleDelta.y > 0 ? 1 : -1
+          const next = Math.max(0, Math.min(Config.maxVolume, box.volumeModule.intendedVol + dir * 5))
+          if (next !== box.volumeModule.intendedVol) box.volumeModule.setVolume(next)
+          osdHideTimer.interval = Config.osdDuration
+          osdHideTimer.restart()
+          wheel.accepted = true
+        }
+
         onClicked: (mouse) => {
 
           if (mediaPopupShown) return
@@ -814,6 +825,7 @@ ShellRoot {
 
       // volume
       OsdBar {
+          id: volumeOsd
           active: box.activeOsd === "volume"
           icon: box.volumeModule ? box.volumeModule.icon : ""
           iconColor: box.volumeModule && box.volumeModule.muted ? box.volumeModule.mutedColor : Theme.fg
@@ -821,6 +833,12 @@ ShellRoot {
           muted: box.volumeModule ? box.volumeModule.muted : false
           barWidth: box.volumeModule && box.volumeModule.mutedColor ? 80 : 90
           valueText: box.volumeModule ? (box.volumeModule.muted ? "muted" : box.volumeModule.intendedVol + "%") : ""
+      }
+
+      HoverHandler {
+        id: volumeOsdHover
+        target: volumeOsd
+        cursorShape: Qt.ArrowCursor
       }
 
       // brightness

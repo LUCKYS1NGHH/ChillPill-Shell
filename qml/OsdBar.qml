@@ -22,12 +22,15 @@ Item {
     property int barRadius: osdBarRadius
     property int fillSpeed: osdSpeed
 
+    implicitWidth: osdRow.implicitWidth
+    implicitHeight: osdRow.implicitHeight
     anchors.centerIn: parent
     opacity: active ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: 150 } }
 
     RowLayout {
+        id: osdRow
         anchors.centerIn: parent
         spacing: defaultSpacing
 

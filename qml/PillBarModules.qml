@@ -105,6 +105,21 @@ Row {
           }
         }
       }
+      MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        enabled: !isCustom && modelData === "volume"
+        cursorShape: Qt.PointingHandCursor
+        onWheel: (wheel) => {
+          if (isCustom || modelData !== "volume" || !moduleLoader.item
+              || !moduleLoader.item.ready) return
+          const m = moduleLoader.item
+          const dir = wheel.angleDelta.y > 0 ? 1 : -1
+          const next = Math.max(0, Math.min(Config.maxVolume, m.intendedVol + dir * 5))
+          if (next !== m.intendedVol) m.setVolume(next)
+          wheel.accepted = true
+        }
+      }
       TapHandler {
         acceptedButtons: Qt.LeftButton
         enabled: !isCustom && (modelData === "volume" || modelData === "network" || modelData === "bluetooth" || modelData === "mic")
