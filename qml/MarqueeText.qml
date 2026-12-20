@@ -14,6 +14,8 @@ RowLayout {
     property alias font: label.font
     property int maxWidth: 50
     property int pauseDuration: 1000
+    property int slideMsPerPx: 30
+    property int minSlideDuration: 1500
 
     Text {
         visible: root.icon.length > 0
@@ -49,9 +51,9 @@ RowLayout {
                 running: textBox.overflowing
                 loops: Animation.Infinite
                 PauseAnimation { duration: root.pauseDuration }
-                NumberAnimation { from: 0; to: -(label.width - root.maxWidth + 4); duration: Math.max(1500, label.width * 30); easing.type: Easing.InOutQuad }
+                NumberAnimation { from: 0; to: -(label.width - root.maxWidth + 4); duration: Math.max(root.minSlideDuration, label.width * root.slideMsPerPx); easing.type: Easing.InOutQuad }
                 PauseAnimation { duration: root.pauseDuration }
-                NumberAnimation { from: -(label.width - root.maxWidth + 4); to: 0; duration: Math.max(1500, label.width * 30); easing.type: Easing.InOutQuad }
+                NumberAnimation { from: -(label.width - root.maxWidth + 4); to: 0; duration: Math.max(root.minSlideDuration, label.width * root.slideMsPerPx); easing.type: Easing.InOutQuad }
             }
         }
     }

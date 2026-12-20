@@ -636,7 +636,7 @@ ShellRoot {
                      : (notificationModule.active && !notifFullscreenMode) ? 326
                      : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 350)
                      : controlCenter ? (wifiPanelOpen ? wifiPanelBoxWidth : bluetoothPanelOpen ? bluetoothPanelBoxWidth : ccBaseWidth)
-                     : spotlight ? 328
+                     : spotlight ? 522
                      : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitWidth + 14 : 546)
                      : themePicker ? 295
                      : (cliphistOpen && cliphistPreviewing) ? 400
@@ -660,8 +660,7 @@ ShellRoot {
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 320
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
-                  : spotlight
-                      ? (spotlightLoader.item ? spotlightLoader.item.height + 15 : 250)
+                  : spotlight ? 330
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94
@@ -977,7 +976,7 @@ ShellRoot {
           anchors.centerIn: parent
           width: box.implicitWidth - 14
           // height follows spotlight (shrinks with results)
-          height: spotlightLoader.item ? spotlightLoader.item.height : 388
+          height: spotlightLoader.item ? spotlightLoader.item.implicitHeight : 300
           opacity: box.spotlight
                    && !notificationModule.active
                    && box.activeOsd === ""
@@ -996,7 +995,6 @@ ShellRoot {
 
           Loader {
               id: spotlightLoader
-              width: parent.width
               anchors.horizontalCenter: parent.horizontalCenter
               // built on the first open, then kept alive so its app cache/height persist
               // between opens (avoids the open-time fallback -> empty -> full resize race)
