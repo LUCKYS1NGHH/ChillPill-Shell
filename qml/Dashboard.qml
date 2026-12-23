@@ -381,6 +381,12 @@ Item {
     property color hoverColor: Qt.lighter(Theme.bg2, 1.25)
 
     radius: 14
+    property real blRadius: radius
+    property real brRadius: radius
+    topLeftRadius: radius
+    topRightRadius: radius
+    bottomLeftRadius: blRadius
+    bottomRightRadius: brRadius
     color: hoverable && hh.hovered ? hoverColor : baseColor
     // hairline edge gives the tile definition without shadows/blur (those are what hurt on an iGPU)
     border.width: baseColor.a > 0 ? 1 : 0
@@ -519,15 +525,15 @@ Item {
   RowLayout {
     id: body
     anchors.fill: parent
-    anchors.margins: 10
-    spacing: 8
+    anchors.margins: 4.04
+    spacing: 7.07
 
     // ---------- left: identity + calendar ----------
     ColumnLayout {
       Layout.preferredWidth: root.cell * 7 + 12 + 16
       Layout.fillHeight: true
       Layout.alignment: Qt.AlignTop
-      spacing: 8
+      spacing: 7.07
 
       Card {
         id: profileCard
@@ -1148,7 +1154,9 @@ Item {
       Card {
         order: 2
         Layout.fillWidth: true
+        Layout.fillHeight: true
         Layout.preferredHeight: 95
+        blRadius: 18
 
         ColumnLayout {
           anchors.fill: parent
@@ -1227,7 +1235,7 @@ Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
       Layout.minimumWidth: 270
-      spacing: 8
+      spacing: 7.07
 
       // battery: header + telemetry chip, big % + status, meter pinned to the bottom
       Card {
@@ -1445,6 +1453,7 @@ Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredHeight: 90
+        brRadius: 18
 
         ColumnLayout {
           anchors.fill: parent
