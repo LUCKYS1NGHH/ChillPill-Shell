@@ -932,8 +932,8 @@ ShellRoot {
       // wallpaper switcher
       Item {
         anchors.centerIn: parent
-        width: box.implicitWidth - 28
-        height: box.wallpaperSwitcherOpen ? 280 : 0
+        width: box.implicitWidth - 20
+        height: box.wallpaperSwitcherOpen ? 288 : 0
         opacity: box.wallpaperSwitcherOpen
                  && !notificationModule.active
                  && box.activeOsd === ""

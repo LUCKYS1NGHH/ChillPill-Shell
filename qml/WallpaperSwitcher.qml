@@ -132,8 +132,8 @@ Rectangle {
 
   ColumnLayout {
     anchors.fill: parent
-    anchors.margins: 8
-    spacing: 15
+    anchors.margins: 5
+    spacing: 12
 
     Text {
       visible: wallpaperPopup.awwwMissing
@@ -263,8 +263,8 @@ Rectangle {
           anchors.margins: 5
           radius: 10
           color: Theme.bg4
-          scale: (mouseArea.containsMouse || cell.isCurrent) ? 1.03 : 1.0
-          Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutExpo } }
+          scale: (mouseArea.containsMouse || cell.isCurrent) ? 1.028 : 1.0
+          Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutExpo } }
 
           ClippingRectangle {
             anchors.fill: parent
