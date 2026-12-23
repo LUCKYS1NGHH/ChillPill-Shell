@@ -428,6 +428,9 @@ Item {
             height: 35
             radius: 20
             color: Theme.bg2
+            border.color: Qt.alpha(searchInput.activeFocus ? Theme.borderBgFocus : Theme.borderBg, searchInput.activeFocus ? 0.6 : 0.35)
+            border.width: 1
+            Behavior on border.color { ColorAnimation { duration: 140 } }
         }
 
         Text {

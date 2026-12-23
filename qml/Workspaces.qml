@@ -8,6 +8,7 @@ RowLayout {
   spacing: 4 * Config.paddingScale
  
   Repeater {
+    id: wsRepeater
     // Show workspaces dynamically, ignore maxWorkspaces if active workspaces are more than maxWorkspaces 
     model: Math.max(Config.maxWorkspaces, Hyprland.workspaces.values.reduce((max, w) => Math.max(max, w.id), 0))
 
@@ -41,8 +42,18 @@ RowLayout {
 
       // clickable text buttons
       MouseArea {
+        id: wsMa
         anchors.fill: parent
+        hoverEnabled: true
         onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + (wsButton.index + 1 + "})"))
+        onWheel: (wheel) => {
+          const n = wsRepeater.count
+          if (n <= 0) return
+          const cur = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id - 1 : wsButton.index
+          const next = ((cur + (wheel.angleDelta.y > 0 ? -1 : 1)) % n + n) % n
+          Hyprland.dispatch("hl.dsp.focus({ workspace = " + (next + 1) + " })")
+          wheel.accepted = true
+        }
         cursorShape: Qt.PointingHandCursor
       }
     }
