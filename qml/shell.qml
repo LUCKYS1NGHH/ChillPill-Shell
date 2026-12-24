@@ -475,6 +475,8 @@ ShellRoot {
       // spotlight is heavy (app cache), so it is only built the first time it is
       // opened and dropped a while after it closes again
       readonly property int spotlightUnloadDelay: 60000
+      // frame between the pill edge and the spotlight panel, per side
+      readonly property int spotlightFrame: 8
       property bool spotlightLoaded: false
       onSpotlightChanged: {
         if (spotlight) {
@@ -636,7 +638,7 @@ ShellRoot {
                      : (notificationModule.active && !notifFullscreenMode) ? 326
                      : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 350)
                      : controlCenter ? (wifiPanelOpen ? wifiPanelBoxWidth : bluetoothPanelOpen ? bluetoothPanelBoxWidth : ccBaseWidth)
-                     : spotlight ? 522
+                     : spotlight ? (spotlightLoader.item ? spotlightLoader.item.implicitWidth + spotlightFrame * 2 : 516)
                      : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitWidth + 14 : 546)
                      : themePicker ? 295
                      : (cliphistOpen && cliphistPreviewing) ? 400
@@ -660,7 +662,7 @@ ShellRoot {
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 320
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
-                  : spotlight ? 330
+                  : spotlight ? (spotlightLoader.item ? spotlightLoader.item.implicitHeight + spotlightFrame * 2 : 316)
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94
@@ -672,7 +674,7 @@ ShellRoot {
         : wifiPanelOpen ? 25
         : bluetoothPanelOpen ? 25
         : controlCenter ? (notificationModule.notifications.length > 0 ? 27 : 26)
-        : spotlight ? 29
+        : spotlight ? 30
         : dashboard ? 27
         : themePicker ? 28
         : wallpaperSwitcherOpen ? 30
@@ -974,7 +976,7 @@ ShellRoot {
       // spotlight (formerly app launcher) opens through IPC
       Item {
           anchors.centerIn: parent
-          width: box.implicitWidth - 14
+          width: box.implicitWidth - box.spotlightFrame * 2
           // height follows spotlight (shrinks with results)
           height: spotlightLoader.item ? spotlightLoader.item.implicitHeight : 300
           opacity: box.spotlight
