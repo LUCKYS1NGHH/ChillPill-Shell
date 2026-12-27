@@ -450,7 +450,7 @@ Item {
     // darker panel inside the lighter pill frame (the wallpaper switcher does the same)
     Rectangle {
         anchors.fill: parent
-        radius: 21
+        radius: 24
         color: Theme.bgD
     }
 
