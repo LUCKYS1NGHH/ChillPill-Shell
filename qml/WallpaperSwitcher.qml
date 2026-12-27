@@ -209,6 +209,15 @@ Rectangle {
           return
         }
         hoverIdx = -1
+        if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
+          const idx = event.key === Qt.Key_0 ? 9 : event.key - Qt.Key_1
+          if (idx < wallpaperModel.count) {
+            wallGrid.currentIndex = idx
+            wallpaperPopup.activateCurrent()
+          }
+          event.accepted = true
+          return
+        }
         if (event.key === Qt.Key_Period || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_H)) {
           wallpaperModel.showHidden = !wallpaperModel.showHidden
           event.accepted = true
