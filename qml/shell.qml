@@ -640,7 +640,7 @@ ShellRoot {
                      : controlCenter ? (wifiPanelOpen ? wifiPanelBoxWidth : bluetoothPanelOpen ? bluetoothPanelBoxWidth : ccBaseWidth)
                      : spotlight ? 513
                      : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitWidth + 14 : 546)
-                     : themePicker ? 295
+                     : themePicker ? 478
                      : (cliphistOpen && cliphistPreviewing) ? 400
                      : wallpaperSwitcherOpen ? 600
                      : cliphistOpen ? 440
@@ -660,7 +660,7 @@ ShellRoot {
                       // full-height layout is always used
                       ? (240 + notifBump)
                   : (cliphistOpen && cliphistPreviewing) ? 380
-                  : themePicker ? 320
+                  : themePicker ? 290
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
                   : spotlight ? 314
                   : wallpaperSwitcherOpen ? 308
@@ -1217,8 +1217,8 @@ ShellRoot {
       Item {
         id: themePickerItem
         anchors.centerIn: parent
-        width: box.implicitWidth - 16
-        height: box.themePicker ? box.implicitHeight - 16 : 0
+        width: box.implicitWidth - 14
+        height: box.themePicker ? box.implicitHeight - 14 : 0
         opacity: box.themePicker
                  && !notificationModule.active
                  && box.activeOsd === "" ? 1 : 0
