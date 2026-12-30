@@ -636,7 +636,7 @@ ShellRoot {
                      : activeOsd === "volume" ? osdWidth
                      : activeOsd === "brightness" ? osdWidth
                      : (notificationModule.active && !notifFullscreenMode) ? 326
-                     : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 350)
+                     : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 330)
                      : controlCenter ? (wifiPanelOpen ? wifiPanelBoxWidth : bluetoothPanelOpen ? bluetoothPanelBoxWidth : ccBaseWidth)
                      : spotlight ? 513
                      : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitWidth + 14 : 546)
@@ -652,7 +652,7 @@ ShellRoot {
                   : activeOsd === "volume" ? osdHeight
                   : activeOsd === "brightness" ? osdHeight
                   : (notificationModule.active && !notifFullscreenMode) ? 60
-                  : powerMenu ? 102
+                  : powerMenu ? 100
                   : wifiPanelOpen ? wifiPanelHeight
                   : bluetoothPanelOpen ? bluetoothPanelHeight
                   : controlCenter
