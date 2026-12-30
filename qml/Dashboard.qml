@@ -525,8 +525,8 @@ Item {
   RowLayout {
     id: body
     anchors.fill: parent
-    anchors.margins: 7.07
-    spacing: 7.07
+    anchors.margins: 3.8
+    spacing: 7
 
     // ---------- left: identity + calendar ----------
     ColumnLayout {
