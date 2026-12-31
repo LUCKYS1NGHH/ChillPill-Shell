@@ -118,6 +118,8 @@ END { for (k in n) print n[k], k }' "$@"
         if (!id) return
         const u = Object.assign({}, root.usage)
         u[id] = (u[id] || 0) + 1
+        const slotKey = currentDayPart() + ":" + id
+        u[slotKey] = (u[slotKey] || 0) + 1
         root.usage = u
         usageFile.setText(JSON.stringify(u))
     }
@@ -322,6 +324,8 @@ END { for (k in n) print n[k], k }' "$@"
             searchQuery = ""
             searchInput.text = ""
             hintIndex = 0
+            dayPart = currentDayPart()
+            hintSeed = Math.random()
             selectedIndex = 0
             descShown = false
             // forget the previous ">" run so a fresh open never shows stale output
@@ -337,6 +341,7 @@ END { for (k in n) print n[k], k }' "$@"
     Component.onCompleted: {
         loadApps()
         usageDirProc.running = true
+        dayPart = currentDayPart()
         historyProc.running = true
     }
 
@@ -454,16 +459,39 @@ END { for (k in n) print n[k], k }' "$@"
 
     // ---- rotating search box suggestions ----
     property int hintIndex: 0
-    readonly property var hints: {
-        let out = ["search apps..."]
-        let best = null
-        for (let i = 0; i < appsCache.length; i++) {
-            const a = appsCache[i]
-            if (usageCount(a.entry.id) > (best ? usageCount(best.entry.id) : 0)) best = a
-        }
-        if (best) out.push('try "' + best.name + '"')
-        return out.concat(["= 12 * (3 + 4) to calculate", "? to search the web", "> to run a command"])
+    property string dayPart: ""   // set on every open
+    property real hintSeed: 0     // picks a different unused app each open
+
+    function currentDayPart() {
+        const h = new Date().getHours()
+        return h < 5 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 22 ? "evening" : "night"
     }
+
+    // each hint: text shown, plus what Right arrow types in (if anything)
+    readonly property var hints: {
+        const app = (label, name) => ({ text: label + ' "' + name + '"', fill: name })
+        const slot = a => root.usage[dayPart + ":" + a.entry.id] || 0
+        let out = []
+
+        // your habit at this time of day
+        const now = appsCache.filter(a => slot(a) > 1).sort((a, b) => slot(b) - slot(a))[0]
+        if (now) out.push(app(dayPart === "night" ? "late night?" : "this " + dayPart + "?", now.name))
+
+        // favourites
+        const top = appsCache.filter(a => usageCount(a.entry.id) > 0 && a !== now)
+            .sort((a, b) => usageCount(b.entry.id) - usageCount(a.entry.id)).slice(0, 2)
+        for (let i = 0; i < top.length; i++) out.push(app("try", top[i].name))
+
+        // something you never opened
+        const unused = appsCache.filter(a => usageCount(a.entry.id) === 0)
+        if (unused.length > 0) out.push(app("never opened", unused[Math.floor(hintSeed * unused.length)].name))
+
+        out.push({ text: "= to calculate", fill: "=" })
+        out.push({ text: "? to search the web", fill: "?" })
+        out.push({ text: "> to run a command", fill: ">" })
+        return out
+    }
+    readonly property var hint: hints[hintIndex % hints.length]
 
     Timer {
         interval: 2500
@@ -635,7 +663,7 @@ END { for (k in n) print n[k], k }' "$@"
                     // suggestion placeholder, cross-fades between hints
                     Text {
                         id: hintText
-                        text: root.hints[root.hintIndex % root.hints.length]
+                        text: root.hint.text
                         color: Theme.accent
                         font: searchInput.font
                         visible: searchInput.text.length === 0
@@ -647,6 +675,18 @@ END { for (k in n) print n[k], k }' "$@"
                                 NumberAnimation { target: hintText; property: "opacity"; to: 1; duration: 120 }
                             }
                         }
+                    }
+
+                    // example shown right after a mode prefix
+                    Text {
+                        visible: text.length > 0
+                        x: searchInput.contentWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: searchInput.text === "=" ? " 12 * (3 + 4)"
+                            : searchInput.text === "?" ? " how to exit vim"
+                            : searchInput.text === ">" ? " uname -r" : ""
+                        color: Theme.fg6
+                        font: searchInput.font
                     }
 
                     // autocomplete ghost: the rest of the top hit's name, Right arrow accepts
@@ -679,6 +719,9 @@ END { for (k in n) print n[k], k }' "$@"
                         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                             // apps: the full description, web: the full search url
                             if (root.mode === "apps" || root.mode === "web") root.descShown = !root.descShown
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Right && searchInput.text.length === 0) {
+                            searchInput.text = root.hint.fill
                             event.accepted = true
                         } else if (event.key === Qt.Key_Right && root.ghostFull.length > 0
                                    && searchInput.cursorPosition === searchInput.text.length) {

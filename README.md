@@ -101,7 +101,7 @@ into your session at all times. It's not bound to any dotfiles.
   - **Bluetooth state**              - List of available devices, hero card, tips in footer, refresh devices button etc.
 - **Cliphist (clipboard manager)**   - Search (optional fuzzy search), clipboard image preview, item index status, multi select to delete many items at once (<kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> range, <kbd>Shift</kbd> + <kbd>Space</kbd> pick, <kbd>Del</kbd> to delete), <kbd>Tab</kbd> to full preview the clipboard image/text, <kbd>Shift</kbd> + <kbd>Up</kbd>/<kbd>Down</kbd> to scroll multi lines clipboard text in full preview, double <kbd>Space</kbd> on a URL item to open it in the browser (`xdg-open`)
 - **Dashboard**                      - Profile image, username, hostname, uptime, battery tile, network tile, calendar tile (including tasks slide), weather tile, disk tile.
-- **Spotlight**                      - List of applications (<kbd>Tab</kbd> to read the long app description), preview pane, optional fuzzy search for apps, web search (<kbd>Tab</kbd> to expand the full search url), math and shell commands run
+- **Spotlight**                      - List of applications (<kbd>Tab</kbd> to read the long app description), preview pane, optional fuzzy search for apps, web search, math and shell commands run, suggestions
 - **DBus notification**              - App icon (optional), summary, body (YES! you can ditch swaync/dunst fully now)
 - **OSD**                            - Battery, volume, brightness, timer
 - **Wallpaper switcher**             - <kbd>.</kbd> or <kbd>CTRL</kbd> + <kbd>H</kbd> to see hidden images (dot prefixed), <kbd>Delete</kbd> to get image deletion prompt, <kbd>0</kbd>-<kbd>9</kbd> to apply wallpaper through index number
@@ -173,6 +173,10 @@ into your session at all times. It's not bound to any dotfiles.
 
 - ChillPill-Shell has task manager too, right-click on any date in Dashboard's calendar tile and write the task, after it you will see blue dot
   in the calendar dates like the holidays' red dots. it stores the tasks in `~/.cache/chillpill-shell/tasks.json`.
+
+- Spotlight search box suggests your top apps, plus one you've never opened, re-picked each time Spotlight opens.
+  On an empty box, press <kbd>-></kbd> (Right) arrow to fill in the current suggestion.
+  Also “this evening?” shows an app you've launched at least twice in that part of the day. It learns from now on.
 
 - Your today's data usage in Dashboard is shown by [nusgmon](https://github.com/LUCKYS1NGHH/nusgmon) (i am the creator of it too).
 
