@@ -146,27 +146,28 @@ Item {
     signal closeRequested()
 
     // ---- layout (shell.qml adds the wallpaper switcher's 10px frame: +20 / +20) ----
-    readonly property int contentWidth: 500
-    readonly property int contentHeight: 300
+    readonly property int contentWidth: 481
+    readonly property int contentHeight: 278
     width: contentWidth
     height: contentHeight
     implicitWidth: contentWidth
     implicitHeight: contentHeight
     // content sits `inset` px from the panel edge, `gap` px between the list and the
     // pane. a bit roomier than the switcher's 5 so the panel doesn't feel cramped
-    readonly property int inset: 7
+    readonly property int inset: 10
     readonly property int gap: 10
     readonly property int topInset: 3
-    readonly property int fieldHeight: 36
-    readonly property int searchHeight: fieldHeight + inset * 2
-    readonly property int footerHeight: 24
+    readonly property int fieldHeight: 28
+    // top margin + header column + 8px gap (1px divider and topInset make up the rest)
+    readonly property int searchHeight: inset + headerColumn.height + 8 - 1 - topInset
+    readonly property int footerHeight: 31   // 8 + 15px key cap + 8
     readonly property int bodyHeight: height - searchHeight - 1
-    readonly property int previewSize: bodyHeight - topInset - footerHeight - inset
-    readonly property int previewWidth: Math.round(previewSize * 1.10 * 1.0681)
+    readonly property int previewSize: bodyHeight - topInset - footerHeight
+    readonly property int previewWidth: Math.round(width * 190 / 380)   // ThemePicker's ratio
     readonly property int listWidth: width - inset * 2 - gap - previewWidth
-    readonly property int headerH: 23   // section label above a group
-    readonly property int rowH: 36      // plain row
-    readonly property int topRowH: 50   // top hit / single action row
+    readonly property int headerH: 20   // section label above a group
+    readonly property int rowH: 29      // plain row, same as ThemePicker
+    readonly property int topRowH: 38   // top hit / single action row
 
     // shared motion duration
     readonly property int openDuration: 200
@@ -243,6 +244,7 @@ Item {
             loadApps()
             searchQuery = ""
             searchInput.text = ""
+            hintIndex = 0
             selectedIndex = 0
             descShown = false
             // forget the previous ">" run so a fresh open never shows stale output
@@ -372,6 +374,26 @@ Item {
         return out
     }
 
+    // ---- rotating search box suggestions ----
+    property int hintIndex: 0
+    readonly property var hints: {
+        let out = ["search apps..."]
+        let best = null
+        for (let i = 0; i < appsCache.length; i++) {
+            const a = appsCache[i]
+            if (usageCount(a.entry.id) > (best ? usageCount(best.entry.id) : 0)) best = a
+        }
+        if (best) out.push('try "' + best.name + '"')
+        return out.concat(["= 12 * (3 + 4) to calculate", "? to search the web", "> to run a command"])
+    }
+
+    Timer {
+        interval: 2500
+        repeat: true
+        running: root.shown && root.searchQuery.length === 0
+        onTriggered: root.hintIndex = (root.hintIndex + 1) % root.hints.length
+    }
+
     // ---- ui ----
 
     // selected / hovered row fill, a step lighter than the bgD panel
@@ -454,174 +476,171 @@ Item {
         color: Theme.bgD
     }
 
-    // ---- search bar -------------------------------------------------------
+    // ---- header + search box ----------------------------------------------
     Item {
         id: searchBar
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: root.searchHeight
 
-        // search field
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; leftMargin: root.inset; rightMargin: root.inset; verticalCenter: parent.verticalCenter }
-            height: root.fieldHeight
-            radius: 14
-            // the field is focused whenever the panel is open, so only the border
-            // reacts; a lighter fill would sit there permanently
-            color: Theme.bg1
-            border.color: searchInput.activeFocus ? Theme.borderBgFocus : Theme.borderBg3
-            border.width: 1
-            Behavior on border.color { ColorAnimation { duration: 140 } }
-        }
+        // same structure as Cliphist: margins 10 (top/sides), spacing 8 (below header)
+        Column {
+            id: headerColumn
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.inset }
+            spacing: 8
 
-        Text {
-            id: searchGlyph
-            text: "\uf422"
-            color: searchInput.activeFocus ? Theme.fg3 : Theme.fg5
-            font { family: Theme.nerdFontFamily; pixelSize: 15 }
-            anchors.left: parent.left
-            anchors.leftMargin: 20
-            anchors.verticalCenter: parent.verticalCenter
-            Behavior on color { ColorAnimation { duration: 120 } }
-        }
+            RowLayout {
+                width: parent.width
+                height: titleText.implicitHeight
+                spacing: 10
 
-        TextInput {
-            id: searchInput
-            anchors {
-                left: searchGlyph.right; leftMargin: 8
-                right: rightTools.left; rightMargin: 8
-                verticalCenter: parent.verticalCenter
-            }
-            height: root.fieldHeight
-            verticalAlignment: TextInput.AlignVCenter
-            color: Theme.fg
-            font { family: Theme.fontFamily; pixelSize: 14 }
-            selectionColor: Theme.fg4
-            selectedTextColor: Theme.bgD
-            clip: true
-            selectByMouse: true
-
-            onTextChanged: root.searchQuery = text
-
-            Text {
-                text: "Spotlight search"
-                color: Theme.fg4
-                font: searchInput.font
-                scale: 0.95
-                transformOrigin: Item.Center
-                anchors.verticalCenter: parent.verticalCenter
-                opacity: searchInput.text.length === 0 ? 1 : 0
-                x: searchInput.text.length === 0 ? 0 : 6
-                Behavior on opacity { NumberAnimation { duration: 120 } }
-                Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-            }
-
-            // autocomplete ghost: the rest of the top hit's name, Tab or Right accepts
-            Text {
-                visible: root.ghostFull.length > 0 && searchInput.cursorPosition === searchInput.text.length
-                x: searchInput.contentWidth
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.ghostFull.slice(searchInput.text.length)
-                color: Theme.fg6
-                font: searchInput.font
-            }
-
-            Keys.onPressed: (event) => {
-                if (root.pendingG && event.key !== Qt.Key_G) {
-                    root.pendingG = false
-                    gSeqTimer.stop()
-                }
-                if (event.key === Qt.Key_Down) {
-                    root.keyboardNav = true
-                    if (root.results.length > 0)
-                        root.selectedIndex = (root.selectedIndex + 1) % root.results.length
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Up) {
-                    root.keyboardNav = true
-                    if (root.results.length > 0)
-                        root.selectedIndex = root.selectedIndex <= 0
-                            ? root.results.length - 1
-                            : root.selectedIndex - 1
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-                    // apps: the full description, web: the full search url
-                    if (root.mode === "apps" || root.mode === "web") root.descShown = !root.descShown
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Right && root.ghostFull.length > 0
-                           && searchInput.cursorPosition === searchInput.text.length) {
-                    root.acceptGhost()
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                    root.launchSelected()
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Escape) {
-                    // first Esc clears the input, second Esc closes the pill
-                    if (searchInput.text.length > 0) {
-                        searchInput.text = ""
-                        root.descShown = false
-                        root.pendingG = false
-                        gSeqTimer.stop()
-                        root.selectedIndex = 0
-                    } else {
-                        root.closeRequested()
-                    }
-                    event.accepted = true
-                } else if (event.key === Qt.Key_G && root.searchQuery.length === 0) {
-                    // gg to top, G to bottom; with search text g/G just types
-                    root.keyboardNav = true
-                    if (event.modifiers & Qt.ShiftModifier) {
-                        if (root.results.length > 0) root.selectedIndex = root.results.length - 1
-                        root.pendingG = false
-                        gSeqTimer.stop()
-                    } else if (root.pendingG) {
-                        root.selectedIndex = 0
-                        root.pendingG = false
-                        gSeqTimer.stop()
-                    } else {
-                        root.pendingG = true
-                        gSeqTimer.restart()
-                    }
-                    event.accepted = true
-                }
-            }
-        }
-
-        // mode chip + result counter
-        RowLayout {
-            id: rightTools
-            anchors.right: parent.right
-            anchors.rightMargin: 20
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 15
-
-            Rectangle {
-                id: modeChip
-                visible: root.mode !== "apps"
-                readonly property color tone: root.mode === "math" ? Theme.okShell
-                    : root.mode === "web" ? Theme.ccActiveFg : Theme.warning
-                Layout.preferredHeight: 16
-                Layout.preferredWidth: modeChipText.implicitWidth + 15
-                radius: 9
-                color: Qt.alpha(tone, 0.16)
                 Text {
-                    id: modeChipText
-                    anchors.centerIn: parent
-                    text: root.mode
-                    color: modeChip.tone
+                    id: titleText
+                    text: "Spotlight"
+                    color: Theme.fg2
+                    font { family: Theme.fontFamily; pixelSize: 12; weight: 600 }
+                    Layout.leftMargin: 4
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    id: modeChip
+                    visible: root.mode !== "apps"
+                    readonly property color tone: root.mode === "math" ? Theme.okShell
+                        : root.mode === "web" ? Theme.ccActiveFg : Theme.warning
+                    Layout.preferredHeight: titleText.implicitHeight
+                    Layout.preferredWidth: modeChipText.implicitWidth + 15
+                    radius: height / 2
+                    color: Qt.alpha(tone, 0.16)
+                    Text {
+                        id: modeChipText
+                        anchors.centerIn: parent
+                        text: root.mode
+                        color: modeChip.tone
+                        font { family: Theme.fontFamily; pixelSize: 9; weight: 300 }
+                    }
+                }
+
+                Text {
+                    text: root.results.length === 0
+                        ? "0 / 0"
+                        : (root.selectedIndex + 1) + " / " + root.results.length
+                    color: Theme.fg4
                     font { family: Theme.fontFamily; pixelSize: 10; weight: 300 }
+                    Layout.rightMargin: 6
                 }
             }
 
-            // selected / total, back up here next to the mode chip
-            Text {
-                text: root.results.length === 0
-                    ? "0 / 0"
-                    : (root.selectedIndex + 1) + " / " + root.results.length
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 10; weight: 300 }
-                anchors.right: parent.right
-                anchors.rightMargin: 5
-            }
+            // search box
+            Rectangle {
+                width: parent.width
+                height: root.fieldHeight
+                radius: 8
+                color: Theme.bg3
+                border.color: searchInput.activeFocus ? Theme.borderBgFocus : Theme.borderBg
+                border.width: 1
 
+                TextInput {
+                    id: searchInput
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.fg
+                    font { family: Theme.fontFamily; pixelSize: 10 }
+                    selectionColor: Theme.fg4
+                    selectedTextColor: Theme.bgD
+                    selectByMouse: true
+                    clip: true
+
+                    onTextChanged: root.searchQuery = text
+
+                    // suggestion placeholder, cross-fades between hints
+                    Text {
+                        id: hintText
+                        text: root.hints[root.hintIndex % root.hints.length]
+                        color: Theme.accent
+                        font: searchInput.font
+                        visible: searchInput.text.length === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        Behavior on text {
+                            SequentialAnimation {
+                                NumberAnimation { target: hintText; property: "opacity"; to: 0; duration: 120 }
+                                PropertyAction {}
+                                NumberAnimation { target: hintText; property: "opacity"; to: 1; duration: 120 }
+                            }
+                        }
+                    }
+
+                    // autocomplete ghost: the rest of the top hit's name, Right arrow accepts
+                    Text {
+                        visible: root.ghostFull.length > 0 && searchInput.cursorPosition === searchInput.text.length
+                        x: searchInput.contentWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.ghostFull.slice(searchInput.text.length)
+                        color: Theme.fg6
+                        font: searchInput.font
+                    }
+
+                    Keys.onPressed: (event) => {
+                        if (root.pendingG && event.key !== Qt.Key_G) {
+                            root.pendingG = false
+                            gSeqTimer.stop()
+                        }
+                        if (event.key === Qt.Key_Down) {
+                            root.keyboardNav = true
+                            if (root.results.length > 0)
+                                root.selectedIndex = (root.selectedIndex + 1) % root.results.length
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Up) {
+                            root.keyboardNav = true
+                            if (root.results.length > 0)
+                                root.selectedIndex = root.selectedIndex <= 0
+                                    ? root.results.length - 1
+                                    : root.selectedIndex - 1
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                            // apps: the full description, web: the full search url
+                            if (root.mode === "apps" || root.mode === "web") root.descShown = !root.descShown
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Right && root.ghostFull.length > 0
+                                   && searchInput.cursorPosition === searchInput.text.length) {
+                            root.acceptGhost()
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            root.launchSelected()
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Escape) {
+                            // first Esc clears the input, second Esc closes the pill
+                            if (searchInput.text.length > 0) {
+                                searchInput.text = ""
+                                root.descShown = false
+                                root.pendingG = false
+                                gSeqTimer.stop()
+                                root.selectedIndex = 0
+                            } else {
+                                root.closeRequested()
+                            }
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_G && root.searchQuery.length === 0) {
+                            // gg to top, G to bottom; with search text g/G just types
+                            root.keyboardNav = true
+                            if (event.modifiers & Qt.ShiftModifier) {
+                                if (root.results.length > 0) root.selectedIndex = root.results.length - 1
+                                root.pendingG = false
+                                gSeqTimer.stop()
+                            } else if (root.pendingG) {
+                                root.selectedIndex = 0
+                                root.pendingG = false
+                                gSeqTimer.stop()
+                            } else {
+                                root.pendingG = true
+                                gSeqTimer.restart()
+                            }
+                            event.accepted = true
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -653,48 +672,22 @@ Item {
                 ListView {
                     id: appList
                     anchors.fill: parent
+                    anchors.bottomMargin: 8   // lines up with the key hints
                     clip: true
                     model: root.rows
                     currentIndex: root.selectedIndex
                     highlightFollowsCurrentItem: false
-                    spacing: 0
+                    spacing: 3
                     boundsBehavior: Flickable.StopAtBounds
-
-                    // overlay scrollbar
-                    ScrollBar.vertical: ScrollBar {
-                        id: appScroll
-                        policy: ScrollBar.AsNeeded
-                        hoverEnabled: true
-                        implicitWidth: 6
-                        topPadding: 4
-                        bottomPadding: 4
-                        background: Item {}
-                        contentItem: Rectangle {
-                            readonly property bool thick: appScroll.hovered || barHover.hovered
-                            readonly property bool showThumb: appScroll.active || thick || appList.moving || scrollHintTimer.running
-                            implicitWidth: thick ? 6 : 4
-                            radius: width / 2
-                            color: Theme.fg4
-                            opacity: showThumb ? 0.65 : 0
-                            Behavior on opacity { NumberAnimation { duration: 200 } }
-                            Behavior on implicitWidth { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                        }
-                    }
-
-                    // scrollbar hover strip
-                    Item {
-                        z: 2
-                        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                        width: 12
-                        HoverHandler { id: barHover }
-                    }
 
                     // sliding selection pill, sits under the row body only (not the section label)
                     highlight: Rectangle {
+                        // 2% of the row, rounded up to whole pixels; grows upward so the bottom margin holds
+                        readonly property int extra: Math.ceil((appList.currentItem ? appList.currentItem.bodyH : root.rowH) * 0.02)
                         x: 0
-                        y: appList.currentItem ? appList.currentItem.y + appList.currentItem.rowY : -999
-                        width: appList.width - 10
-                        height: appList.currentItem ? appList.currentItem.bodyH : root.rowH
+                        y: appList.currentItem ? appList.currentItem.y + appList.currentItem.rowY - extra : -999
+                        width: appList.width
+                        height: (appList.currentItem ? appList.currentItem.bodyH : root.rowH) + extra
                         radius: 10
                         color: root.selectedBg
                         Behavior on y {
@@ -711,7 +704,7 @@ Item {
                         readonly property bool selected: index === root.selectedIndex
                         readonly property bool showHeader: index === 0
                             || root.rows[index - 1].sec !== modelData.sec
-                        readonly property int bodyH: modelData.top ? root.topRowH : root.rowH
+                        readonly property real bodyH: modelData.top ? root.topRowH : root.rowH
                         readonly property int rowY: showHeader ? root.headerH : 0
                         readonly property var iconSrc: Quickshell.iconPath(d.icon || "", true)
 
@@ -770,8 +763,8 @@ Item {
 
                                 IconImage {
                                     visible: !!rowDelegate.iconSrc
-                                    Layout.preferredWidth: modelData.top ? 31 : 23
-                                    Layout.preferredHeight: modelData.top ? 31 : 23
+                                    Layout.preferredWidth: modelData.top ? 26 : 20
+                                    Layout.preferredHeight: modelData.top ? 26 : 20
                                     Layout.alignment: Qt.AlignVCenter
                                     source: rowDelegate.iconSrc
                                     asynchronous: false
@@ -782,8 +775,8 @@ Item {
                                 // fallback glyph in a soft circle when the icon is missing
                                 Rectangle {
                                     visible: !rowDelegate.iconSrc
-                                    Layout.preferredWidth: modelData.top ? 31 : 23
-                                    Layout.preferredHeight: modelData.top ? 31 : 23
+                                    Layout.preferredWidth: modelData.top ? 26 : 20
+                                    Layout.preferredHeight: modelData.top ? 26 : 20
                                     Layout.alignment: Qt.AlignVCenter
                                     radius: width / 2
                                     color: Theme.bg4
@@ -806,7 +799,7 @@ Item {
                                         text: root.hlName(rowDelegate.d)
                                         textFormat: Text.StyledText
                                         color: root.mode === "apps" && root.searchQuery.length > 0 ? Theme.fg3 : Theme.fg
-                                        font { family: Theme.fontFamily; pixelSize: modelData.top ? 12 : 11; weight: 500 }
+                                        font { family: Theme.fontFamily; pixelSize: 12; weight: modelData.top ? 500 : 400 }
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
@@ -850,22 +843,6 @@ Item {
                         Behavior on opacity { NumberAnimation { duration: 180 } }
                     }
                 }
-
-                // bottom fade
-                Rectangle {
-                    z: 3
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: 42
-                    bottomLeftRadius: 12
-                    opacity: appList.contentHeight > appList.height && !appList.atYEnd ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 160 } }
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.alpha(Theme.bgD, 0) }
-                        GradientStop { position: 0.65; color: Qt.alpha(Theme.bgD, 0.78) }
-                        GradientStop { position: 1; color: Theme.bgD }
-                    }
-                }
             }
 
             // ---- preview pane and mode hints
@@ -885,7 +862,7 @@ Item {
 
                     StackLayout {
                         anchors.fill: parent
-                        anchors.margins: 14
+                        anchors.margins: 10
                         currentIndex: root.mode === "apps" ? 0 : root.mode === "math" ? 1 : root.mode === "web" ? 2 : 3
 
                         // 0 - app
@@ -901,49 +878,76 @@ Item {
                                 readonly property var src: cur ? Quickshell.iconPath(cur.icon || "", true) : ""
                                 readonly property int opened: cur ? root.usageCount(cur.entry.id) : 0
 
-                                IconImage {
-                                    visible: !!appPv.src
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: 48
-                                    Layout.preferredHeight: 48
-                                    source: appPv.src
-                                    asynchronous: false
-                                }
-                                Rectangle {
-                                    visible: !appPv.src && appPv.cur !== null
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: 48
-                                    Layout.preferredHeight: 48
-                                    radius: 24
-                                    color: Theme.bg4
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: appPv.cur && appPv.cur.name.length > 0 ? appPv.cur.name[0].toUpperCase() : "?"
-                                        color: Theme.fg
-                                        font { family: Theme.fontFamily; pixelSize: 20; weight: 500 }
-                                    }
-                                }
-                                MarqueeText {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    maxWidth: appPv.width
-                                    slideMsPerPx: 20
-                                    minSlideDuration: 1000
-                                    text: appPv.cur ? appPv.cur.name : ""
-                                    color: Theme.fg
-                                    font { family: Theme.fontFamily; pixelSize: 13; weight: 500 }
-                                }
-                                MarqueeText {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    maxWidth: appPv.width
-                                    slideMsPerPx: 20
-                                    minSlideDuration: 1000
-                                    text: appPv.cur && appPv.cur.entry.genericName ? appPv.cur.entry.genericName : "Application"
-                                    color: Theme.fg4
-                                    font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.topMargin: 2; color: Theme.borderBg3 }
+                                // icon on the left, names beside it
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    spacing: 8
+
+                                    IconImage {
+                                        visible: !!appPv.src
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
+                                        source: appPv.src
+                                        asynchronous: false
+                                    }
+                                    Rectangle {
+                                        visible: !appPv.src && appPv.cur !== null
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
+                                        radius: 18
+                                        color: Theme.bg4
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: appPv.cur && appPv.cur.name.length > 0 ? appPv.cur.name[0].toUpperCase() : "?"
+                                            color: Theme.fg
+                                            font { family: Theme.fontFamily; pixelSize: 16; weight: 500 }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        MarqueeText {
+                                            maxWidth: appPv.width - 44
+                                            slideMsPerPx: 20
+                                            minSlideDuration: 1000
+                                            text: appPv.cur ? appPv.cur.name : ""
+                                            color: Theme.fg
+                                            font { family: Theme.fontFamily; pixelSize: 13; weight: 500 }
+                                        }
+                                        MarqueeText {
+                                            maxWidth: appPv.width - 44
+                                            slideMsPerPx: 20
+                                            minSlideDuration: 1000
+                                            text: appPv.cur && appPv.cur.entry.genericName ? appPv.cur.entry.genericName : "Application"
+                                            color: Theme.fg4
+                                            font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                                        }
+                                    }
+                                }
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.borderBg3 }
+
+                                // description takes all the free space
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.preferredHeight: 0
+                                    clip: true
+
+                                    Text {
+                                        anchors.fill: parent
+                                        text: appPv.cur && appPv.cur.comment ? appPv.cur.comment : "No description."
+                                        color: appPv.cur && appPv.cur.comment ? Theme.fg3 : Theme.fg5
+                                        font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                                        wrapMode: Text.Wrap
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                // Tab hides this to give the description more room
+                                RowLayout {
+                                    visible: !root.descShown
+                                    Layout.fillWidth: true
+                                    Layout.bottomMargin: 2
                                     Text { text: "Opened"; color: Theme.fg5; font { family: Theme.fontFamily; pixelSize: 10 } }
                                     Item { Layout.fillWidth: true }
                                     Text {
@@ -951,39 +955,6 @@ Item {
                                             : appPv.opened + (appPv.opened === 1 ? " time" : " times")
                                         color: Theme.fg3
                                         font { family: Theme.fontFamily; pixelSize: 10 }
-                                    }
-                                }
-
-                                // collapsed by default; Tab expands
-                                Item {
-                                    id: descBox
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.minimumHeight: 0
-                                    Layout.preferredHeight: root.descShown ? descMeasure.implicitHeight : 0
-                                    Behavior on Layout.preferredHeight {
-                                        NumberAnimation { duration: root.openDuration; easing.type: Easing.OutCubic }
-                                    }
-                                    clip: true
-
-                                    Text {
-                                        id: descMeasure
-                                        visible: false
-                                        width: descBox.width
-                                        text: appPv.cur ? appPv.cur.comment : ""
-                                        wrapMode: Text.WordWrap
-                                        font: descText.font
-                                    }
-                                    Text {
-                                        id: descText
-                                        anchors.fill: parent
-                                        text: appPv.cur ? appPv.cur.comment : ""
-                                        color: root.descShown ? Theme.fg3 : Theme.fg4
-                                        font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
-                                        wrapMode: Text.WordWrap
-                                        elide: root.descShown ? Text.ElideNone : Text.ElideRight
-                                        verticalAlignment: Text.AlignTop
-                                        Behavior on color { ColorAnimation { duration: 180 } }
                                     }
                                 }
                                 PvButton {
@@ -1193,11 +1164,10 @@ Item {
                     anchors.rightMargin: 8
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 8
-                    spacing: 12
+                    spacing: 10
                     KeyHint { visible: root.mode === "apps"; keyText: "="; label: "calc"; active: root.mode === "math" }
                     KeyHint { visible: root.mode === "apps"; keyText: "?"; label: "web"; active: root.mode === "web" }
                     KeyHint { visible: root.mode === "apps"; keyText: ">"; label: "cmd"; active: root.mode === "shell" }
-                    KeyHint { visible: root.mode !== "apps"; keyText: "up/down"; label: "select" }
                     KeyHint { visible: root.mode !== "apps"; keyText: "enter"; label: root.mode === "shell" ? "run" : root.mode === "math" ? "copy" : "search" }
                     KeyHint { visible: root.mode === "web"; keyText: "tab"; label: "details" }
                 }
@@ -1205,3 +1175,9 @@ Item {
         }
     }
 }
+
+
+
+
+
+

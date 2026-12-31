@@ -638,7 +638,7 @@ ShellRoot {
                      : (notificationModule.active && !notifFullscreenMode) ? 326
                      : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 330)
                      : controlCenter ? (wifiPanelOpen ? wifiPanelBoxWidth : bluetoothPanelOpen ? bluetoothPanelBoxWidth : ccBaseWidth)
-                     : spotlight ? 513
+                     : spotlight ? 495
                      : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitWidth + 14 : 546)
                      : themePicker ? 478
                      : (cliphistOpen && cliphistPreviewing) ? 400
@@ -662,7 +662,7 @@ ShellRoot {
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 290
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16.5 : 480)
-                  : spotlight ? 314
+                  : spotlight ? 290
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94
