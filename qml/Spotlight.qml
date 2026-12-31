@@ -21,9 +21,85 @@ Item {
     property var usage: ({}) // desktop entry id -> launch count
     readonly property string usagePath: Quickshell.env("HOME") + "/.cache/chillpill-shell/app-usage.json"
 
+    // launches from here + times typed in a shell. History is re-read, never added
+    // into the cache file, so nothing gets counted twice
     function usageCount(id) {
-        const n = root.usage[id]
-        return n ? n : 0
+        return (root.usage[id] || 0) + (root.shellById[id] || 0)
+    }
+
+    property var shellUsage: ({}) // program name -> times in shell history
+    readonly property var shellById: {
+        let out = {}
+        for (let i = 0; i < appsCache.length; i++) {
+            const e = appsCache[i].entry
+            const key = execKey(e.command)
+            if (key && shellUsage[key]) out[e.id] = shellUsage[key]
+        }
+        return out
+    }
+
+    // program a desktop entry runs; "" if it is only a wrapper around something else
+    function execKey(cmd) {
+        if (!cmd) return ""
+        let i = 0
+        while (i < cmd.length && (/(^|[/])env$/.test(cmd[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(cmd[i]))) i++
+        if (i >= cmd.length) return ""
+        const prog = cmd[i].split("/").pop()
+        let rest = []
+        for (let k = i + 1; k < cmd.length; k++)
+            if (!cmd[k].startsWith("-") && !cmd[k].startsWith("@@")) rest.push(cmd[k])
+        if (prog === "flatpak") return rest.length > 1 && rest[0] === "run" ? "flatpak:" + rest[1] : ""
+        if (prog === "sh" || prog === "bash" || prog === "zsh" || prog === "fish" || rest.length > 0) return ""
+        return prog
+    }
+
+    // counts the program of every command in bash / zsh / fish history, chained ones too
+    readonly property string historyScript: `
+set --
+for f in "$HOME/.bash_history" "$HOME/.zsh_history" "$HOME/.local/share/fish/fish_history"; do
+  [ -r "$f" ] && set -- "$@" "$f"
+done
+[ $# -gt 0 ] && LC_ALL=C awk '
+FNR == 1 { cont = 0 }
+/^  (when|paths):|^    - |^#/ { next }
+{
+  sub(/^: [0-9]+:[0-9]+;/, "")
+  if (sub(/^- cmd: /, "")) gsub(/\\\\n/, ";")
+  skip = cont
+  cont = (FILENAME ~ /bash_history$/ && /\\\\$/)
+  sub(/\\\\$/, "")
+  total = split($0, seg, /[;|&()]+/)
+  for (s = (skip ? 2 : 1); s <= total; s++) {
+    words = split(seg[s], w, " ")
+    i = 1
+    while (i <= words && (w[i] ~ /^(sudo|doas|nohup|setsid|exec|env|command|time|then|do|else|elif|if|while|until|!|[{])$/ || w[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/)) i++
+    if (i > words) continue
+    c = w[i]; sub(".*/", "", c)
+    if (c == "flatpak" && w[i+1] == "run") {
+      j = i + 2
+      while (j <= words && w[j] ~ /^-/) j++
+      c = "flatpak:" w[j]
+    }
+    n[c]++
+  }
+}
+END { for (k in n) print n[k], k }' "$@"
+`
+
+    Process {
+        id: historyProc
+        command: ["sh", "-c", root.historyScript]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let out = {}
+                const lines = this.text.split("\n")
+                for (let i = 0; i < lines.length; i++) {
+                    const cut = lines[i].indexOf(" ")
+                    if (cut > 0) out[lines[i].slice(cut + 1)] = Number(lines[i].slice(0, cut))
+                }
+                root.shellUsage = out
+            }
+        }
     }
 
     Timer {
@@ -242,6 +318,7 @@ Item {
     onShownChanged: {
         if (shown) {
             loadApps()
+            historyProc.running = true
             searchQuery = ""
             searchInput.text = ""
             hintIndex = 0
@@ -260,6 +337,7 @@ Item {
     Component.onCompleted: {
         loadApps()
         usageDirProc.running = true
+        historyProc.running = true
     }
 
     function loadApps() {
