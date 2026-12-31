@@ -545,7 +545,7 @@ Item {
                   anchors.leftMargin: 6
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: 3
-                  Rectangle { width: 9; height: 4; radius: 2; color: Theme.fg4 }
+                  Rectangle { width: 4; height: 4; radius: 2; color: Theme.fg4 }
                   Rectangle { width: 4; height: 4; radius: 2; color: root.pvBg3 }
                   Rectangle { width: 4; height: 4; radius: 2; color: root.pvBg3 }
                 }
@@ -554,9 +554,9 @@ Item {
                   anchors.rightMargin: 6
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: 4
-                  Rectangle { width: 8; height: 4; radius: 2; color: root.pvOk }
-                  Rectangle { width: 8; height: 4; radius: 2; color: root.pvNet }
-                  Rectangle { width: 12; height: 4; radius: 2; color: root.pvFg }
+                  Rectangle { width: 6; height: 4; radius: 2; color: root.pvOk }
+                  Rectangle { width: 6; height: 4; radius: 2; color: root.pvNet }
+                  Rectangle { width: 10; height: 4; radius: 2; color: root.pvFg }
                 }
               }
 
