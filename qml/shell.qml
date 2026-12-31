@@ -662,7 +662,7 @@ ShellRoot {
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 290
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16.5 : 480)
-                  : spotlight ? 290
+                  : spotlight ? 292
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94

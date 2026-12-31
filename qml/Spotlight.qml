@@ -934,6 +934,15 @@ END { for (k in n) print n[k], k }' "$@"
                                         Layout.fillWidth: true
                                     }
                                 }
+
+                                Text {
+                                  id: termMark
+                                  anchors.right: parent
+                                  anchors.rightMargin: 3
+                                  text: rowDelegate.d.entry.runInTerminal ? "\uf4b5" : ""
+                                  color: Theme.warning
+                                  font { family: Theme.fontFamily; pixelSize: 13 }
+                                }
                             }
 
                             MouseArea {
