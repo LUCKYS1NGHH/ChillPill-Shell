@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=CP-Shell's Config
+Name=CP-Shell
 GenericName=CP-Shell
-Comment=ChillPill-Shell's Config App
+Comment=Tweak ChillPill-Shell's pill bar, appearance, keybindings etc. from the config app
 Icon=
 Exec=/usr/bin/chillpill-config
 Terminal=false
