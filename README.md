@@ -178,6 +178,25 @@ into your session at all times. It's not bound to any dotfiles.
   On an empty box, press <kbd>-></kbd> (Right) arrow to fill in the current suggestion.
   Also “this evening?” shows an app you've launched at least twice in that part of the day. It learns from now on.
 
+- Spotlight = math mode also supports units conversion, here's table of possible conversions:
+
+| Type        | Units                                        |
+|-------------|----------------------------------------------|
+| Length      | `mm` `cm` `m` `km` `in` `ft` `yd` `mi` `nmi` |
+| Weight      | `mg` `g` `kg` `t` `oz` `lb` `st`             |
+| Volume (US) | `ml` `l` `tsp` `tbsp` `floz` `cup` `pt` `qt` `gal` |
+| Time        | `ms` `s` `min` `h` `d` `wk` `yr`             |
+| Data        | `b` `kb` `mb` `gb` `tb` `kib` `mib` `gib` `tib` |
+| Speed       | `m/s` `km/h` `mph` `kn`                      |
+| Area        | `cm2` `m2` `km2` `ft2` `acre` `ha`           |
+| Temperature | `c` `f` `k`                                  |
+
+Usage:    `= <number> <unit> to|in|as <unit>`
+Example:  `= 5 km to mi`
+
+> [!NOTE]
+> b = bytes, t = metric tonne
+
 - Your today's data usage in Dashboard is shown by [nusgmon](https://github.com/LUCKYS1NGHH/nusgmon) (i am the creator of it too).
 
 - Wallpaper switcher shows you the filename of the image on hover, and uses `awww` in the backend to update the wallpaper by default (optional dep).

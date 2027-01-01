@@ -108,7 +108,47 @@ Item {
         return "apps"
     }
     readonly property string modeArg: searchQuery.slice(1).trim()
-    readonly property var calc: mode === "math" ? Calc.evaluate(modeArg) : null
+    readonly property var calc: mode === "math" ? (convertUnits(modeArg) || Calc.evaluate(modeArg)) : null
+
+    // ---- unit conversion: "= 5 km to mi" ----
+    // each group: unit -> size in the group's base unit
+    readonly property var unitGroups: [
+        { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344, nmi: 1852 },
+        { mg: 0.000001, g: 0.001, kg: 1, t: 1000, oz: 0.028349523125, lb: 0.45359237, st: 6.35029318 },
+        { ml: 0.001, l: 1, tsp: 0.00492892159375, tbsp: 0.01478676478125, floz: 0.0295735295625,
+          cup: 0.2365882365, pt: 0.473176473, qt: 0.946352946, gal: 3.785411784 },
+        { ms: 0.001, s: 1, min: 60, h: 3600, d: 86400, wk: 604800, yr: 31557600 },
+        { b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 },
+        { "m/s": 1, "km/h": 1 / 3.6, mph: 0.44704, kn: 1852 / 3600 },
+        { cm2: 0.0001, m2: 1, km2: 1e6, ft2: 0.09290304, acre: 4046.8564224, ha: 10000 }
+    ]
+    readonly property var unitAliases: ({
+        meter: "m", meters: "m", mile: "mi", miles: "mi", inch: "in", inches: "in", foot: "ft", feet: "ft",
+        lbs: "lb", pound: "lb", pounds: "lb", gram: "g", grams: "g", litre: "l", liter: "l", liters: "l",
+        sec: "s", secs: "s", mins: "min", hr: "h", hrs: "h", hour: "h", hours: "h", day: "d", days: "d",
+        week: "wk", weeks: "wk", year: "yr", years: "yr", kmh: "km/h", kph: "km/h",
+        celsius: "c", fahrenheit: "f", kelvin: "k"
+    })
+
+    // null = not a conversion, so the calculator handles it
+    function convertUnits(text) {
+        const m = text.trim().toLowerCase().match(/^(-?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)) *([a-z/°]+2?) +(?:to|in|as) +([a-z/°]+2?)$/)
+        if (!m) return null
+        const norm = u => { u = u.replace("°", ""); return unitAliases[u] || u }
+        const value = Number(m[1]), from = norm(m[2]), to = norm(m[3])
+        const done = n => ({ ok: true, text: String(Number(n.toPrecision(7))) + " " + to })
+
+        const temps = ["c", "f", "k"]
+        if (temps.indexOf(from) >= 0 && temps.indexOf(to) >= 0) {
+            const c = from === "c" ? value : from === "f" ? (value - 32) * 5 / 9 : value - 273.15
+            return done(to === "c" ? c : to === "f" ? c * 9 / 5 + 32 : c + 273.15)
+        }
+        for (let i = 0; i < unitGroups.length; i++) {
+            const g = unitGroups[i]
+            if (g.hasOwnProperty(from) && g.hasOwnProperty(to)) return done(value * g[from] / g[to])
+        }
+        return { ok: false, error: "can't convert " + from + " to " + to }
+    }
 
     // last ">" command and its output; editing modeArg hides stale output
     property string shellCmd: ""
@@ -518,6 +558,7 @@ Item {
         if (unused.length > 0) out.push(app("never opened", unused[Math.floor(hintSeed * unused.length)].name))
 
         out.push({ text: "= to calculate", fill: "=" })
+        out.push({ text: "= 5 km to mi", fill: "=5 km to mi" })
         out.push({ text: "? to search the web", fill: "?" })
         out.push({ text: "> to run a command", fill: ">" })
         out.push({ text: "/ to find files", fill: "/" })
