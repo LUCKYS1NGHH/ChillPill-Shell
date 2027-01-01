@@ -281,6 +281,7 @@ Item {
     Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     property var filteredApps: {
+        if (mode !== "apps") return []
         if (searchQuery.length === 0) {
             // most used first, then alphabetical
             let list = appsCache.slice()
@@ -307,10 +308,10 @@ Item {
         let starts = [], contains = [], comment = []
         for (let i = 0; i < appsCache.length; i++) {
             const a = appsCache[i]
-            const n = a.name.toLowerCase()
+            const n = a.lname
             if (n.startsWith(q)) starts.push(a)
             else if (n.includes(q)) contains.push(a)
-            else if (a.comment.toLowerCase().includes(q)) comment.push(a)
+            else if (a.lcomment.includes(q)) comment.push(a)
         }
         starts.sort(byUse)
         contains.sort(byUse)
@@ -337,12 +338,13 @@ Item {
         target: DesktopEntries
         function onApplicationsChanged() {
             if (root.appsCache.length === 0 || root.shown) loadApps()
+            else root.appsDirty = true
         }
     }
 
     onShownChanged: {
         if (shown) {
-            loadApps()
+            if (appsDirty) loadApps()
             stats.refresh()
             searchQuery = ""
             searchInput.text = ""
@@ -368,6 +370,7 @@ Item {
         stats.refresh()
     }
 
+    property bool appsDirty: true
     function loadApps() {
         let entries = DesktopEntries.applications ? DesktopEntries.applications.values : []
         let list = []
@@ -377,11 +380,16 @@ Item {
                 name: e.name,
                 comment: e.comment || "",
                 icon: e.icon,
+                // computed once here, not on every keystroke or row
+                lname: (e.name || "").toLowerCase(),
+                lcomment: (e.comment || "").toLowerCase(),
+                iconSrc: Quickshell.iconPath(e.icon || "", true),
                 entry: e
             })
         }
         list.sort((a, b) => a.name.localeCompare(b.name))
         appsCache = list
+        appsDirty = false
     }
 
     function launchSelected() {
@@ -412,9 +420,9 @@ Item {
 
     // one match per app: name tier first, then description
     function matchApp(q, a) {
-        const name = Fuzzy.best(q, a.name.toLowerCase())
+        const name = Fuzzy.best(q, a.lname)
         if (name) return { tier: 0, score: name.score, positions: name.positions }
-        const c = Fuzzy.ordered(q, a.comment.toLowerCase())
+        const c = Fuzzy.ordered(q, a.lcomment)
         if (c) return { tier: 1, score: Fuzzy.quality(c, a.comment.length), positions: [] }
         return null
     }
@@ -853,7 +861,7 @@ Item {
                             || root.rows[index - 1].sec !== modelData.sec
                         readonly property real bodyH: modelData.top ? root.topRowH : root.rowH
                         readonly property int rowY: showHeader ? root.headerH : 0
-                        readonly property var iconSrc: Quickshell.iconPath(d.icon || "", true)
+                        readonly property var iconSrc: d.iconSrc || ""
 
                         height: rowY + bodyH
 
@@ -914,7 +922,7 @@ Item {
                                     Layout.preferredHeight: modelData.top ? 26 : 20
                                     Layout.alignment: Qt.AlignVCenter
                                     source: rowDelegate.iconSrc
-                                    asynchronous: false
+                                    asynchronous: true
                                     scale: rowDelegate.selected ? 1.08 : 1
                                     Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                                 }
@@ -1033,7 +1041,7 @@ Item {
                                 spacing: 2
                                 readonly property var cur: root.mode === "apps" && root.selectedIndex < root.results.length
                                     ? root.results[root.selectedIndex] : null
-                                readonly property var src: cur ? Quickshell.iconPath(cur.icon || "", true) : ""
+                                readonly property var src: cur ? cur.iconSrc || "" : ""
                                 readonly property int opened: cur ? root.usageCount(cur.entry.id) : 0
 
                                 // icon on the left, names beside it
@@ -1046,7 +1054,7 @@ Item {
                                         Layout.preferredWidth: 30
                                         Layout.preferredHeight: 30
                                         source: appPv.src
-                                        asynchronous: false
+                                        asynchronous: true
                                     }
                                     Rectangle {
                                         visible: !appPv.src && appPv.cur !== null
