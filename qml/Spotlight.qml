@@ -12,6 +12,7 @@ Item {
     property bool shown: false
     // preview description expanded (Tab)
     property bool descShown: false
+    property bool descAnim: false   // true only for a Tab press, so opening never animates
     property int selectedIndex: 0
     property string searchQuery: ""
     property bool pendingG: false
@@ -86,6 +87,47 @@ FNR == 1 { cont = 0 }
 END { for (k in n) print n[k], k }' "$@"
 `
 
+    // ---- extra app info shown in the preview pane ----
+    property var userApps: ({}) // ids of .desktop files in ~/.local/share/applications
+    Process {
+        id: userAppsProc
+        command: ["sh", "-c", "ls \"$HOME/.local/share/applications\" 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let out = {}
+                const files = this.text.split("\n")
+                for (let i = 0; i < files.length; i++)
+                    if (files[i].endsWith(".desktop")) out[files[i].slice(0, -8)] = true
+                root.userApps = out
+            }
+        }
+    }
+
+    // nerd font icon: flatpak box, user, or system monitor
+    function sourceGlyph(entry) {
+        const cmd = entry.command
+        if (cmd && cmd.length && String(cmd[0]).split("/").pop() === "flatpak") return "\uf1b2"
+        return root.userApps[entry.id] ? "\uf007" : "\uf108"
+    }
+
+    // [label, value] rows; details adds the extra ones
+    function appInfo(entry, details) {
+        if (!entry) return []
+        const n = root.usageCount(entry.id)
+        let rows = [["Opened", n === 0 ? "never" : n + (n === 1 ? " time" : " times")]]
+        if (!details) return rows
+
+        const t = root.usage["last:" + entry.id]
+        const m = t ? Math.floor((Date.now() - t) / 60000) : -1
+        rows.push(["Last used", m < 0 ? "never" : m < 1 ? "just now" : m < 60 ? m + "m ago"
+            : m < 1440 ? Math.floor(m / 60) + "h ago" : Math.floor(m / 1440) + "d ago"])
+
+        const main = ["System", "Utility", "Development", "Network", "AudioVideo",
+                      "Graphics", "Office", "Game", "Education", "Science", "Settings"]
+        const found = Array.from(entry.categories || []).find(c => main.indexOf(c) >= 0)
+        if (found) rows.push(["Category", found])
+        return rows
+    }
     Process {
         id: historyProc
         command: ["sh", "-c", root.historyScript]
@@ -118,6 +160,7 @@ END { for (k in n) print n[k], k }' "$@"
         if (!id) return
         const u = Object.assign({}, root.usage)
         u[id] = (u[id] || 0) + 1
+        u["last:" + id] = Date.now()
         const slotKey = currentDayPart() + ":" + id
         u[slotKey] = (u[slotKey] || 0) + 1
         root.usage = u
@@ -300,6 +343,7 @@ END { for (k in n) print n[k], k }' "$@"
 
     // keep the selection visible when moved by keyboard / on reset
     onSelectedIndexChanged: {
+        descAnim = false
         descShown = false
         if (keyboardNav) {
             appList.positionViewAtIndex(selectedIndex, ListView.Contain)
@@ -307,7 +351,7 @@ END { for (k in n) print n[k], k }' "$@"
         }
     }
     // an expansion only belongs to the mode it was opened in
-    onModeChanged: descShown = false
+    onModeChanged: { descAnim = false; descShown = false }
     property bool keyboardNav: false
 
     Connections {
@@ -321,12 +365,14 @@ END { for (k in n) print n[k], k }' "$@"
         if (shown) {
             loadApps()
             historyProc.running = true
+            userAppsProc.running = true
             searchQuery = ""
             searchInput.text = ""
             hintIndex = 0
             dayPart = currentDayPart()
             hintSeed = Math.random()
             selectedIndex = 0
+            descAnim = false
             descShown = false
             // forget the previous ">" run so a fresh open never shows stale output
             shellCmd = ""
@@ -343,6 +389,7 @@ END { for (k in n) print n[k], k }' "$@"
         usageDirProc.running = true
         dayPart = currentDayPart()
         historyProc.running = true
+        userAppsProc.running = true
     }
 
     function loadApps() {
@@ -718,7 +765,7 @@ END { for (k in n) print n[k], k }' "$@"
                             event.accepted = true
                         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                             // apps: the full description, web: the full search url
-                            if (root.mode === "apps" || root.mode === "web") root.descShown = !root.descShown
+                            if (root.mode === "apps" || root.mode === "web") { root.descAnim = true; root.descShown = !root.descShown }
                             event.accepted = true
                         } else if (event.key === Qt.Key_Right && searchInput.text.length === 0) {
                             searchInput.text = root.hint.fill
@@ -734,6 +781,7 @@ END { for (k in n) print n[k], k }' "$@"
                             // first Esc clears the input, second Esc closes the pill
                             if (searchInput.text.length > 0) {
                                 searchInput.text = ""
+                                root.descAnim = false
                                 root.descShown = false
                                 root.pendingG = false
                                 gSeqTimer.stop()
@@ -937,11 +985,13 @@ END { for (k in n) print n[k], k }' "$@"
 
                                 Text {
                                   id: termMark
-                                  anchors.right: parent
-                                  anchors.rightMargin: 3
-                                  text: rowDelegate.d.entry.runInTerminal ? "\uf4b5" : ""
+                                  Layout.alignment: Qt.AlignVCenter
+                                  Layout.rightMargin: 3
+                                  // calc / web / shell rows have no entry
+                                  visible: !!(rowDelegate.d.entry && rowDelegate.d.entry.runInTerminal)
+                                  text: "\uf4b5"
                                   color: Theme.warning
-                                  font { family: Theme.fontFamily; pixelSize: 13 }
+                                  font { family: Theme.nerdFontFamily; pixelSize: 13 }
                                 }
                             }
 
@@ -992,7 +1042,7 @@ END { for (k in n) print n[k], k }' "$@"
 
                     StackLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
+                        anchors.margins: 8
                         currentIndex: root.mode === "apps" ? 0 : root.mode === "math" ? 1 : root.mode === "web" ? 2 : 3
 
                         // 0 - app
@@ -1002,7 +1052,7 @@ END { for (k in n) print n[k], k }' "$@"
                                 width: parent.width
                                 // can overflow the clipped pane when expanded
                                 height: Math.max(parent.height, implicitHeight)
-                                spacing: 6
+                                spacing: 2
                                 readonly property var cur: root.mode === "apps" && root.selectedIndex < root.results.length
                                     ? root.results[root.selectedIndex] : null
                                 readonly property var src: cur ? Quickshell.iconPath(cur.icon || "", true) : ""
@@ -1015,16 +1065,16 @@ END { for (k in n) print n[k], k }' "$@"
 
                                     IconImage {
                                         visible: !!appPv.src
-                                        Layout.preferredWidth: 36
-                                        Layout.preferredHeight: 36
+                                        Layout.preferredWidth: 30
+                                        Layout.preferredHeight: 30
                                         source: appPv.src
                                         asynchronous: false
                                     }
                                     Rectangle {
                                         visible: !appPv.src && appPv.cur !== null
-                                        Layout.preferredWidth: 36
-                                        Layout.preferredHeight: 36
-                                        radius: 18
+                                        Layout.preferredWidth: 30
+                                        Layout.preferredHeight: 30
+                                        radius: 15
                                         color: Theme.bg4
                                         Text {
                                             anchors.centerIn: parent
@@ -1035,56 +1085,103 @@ END { for (k in n) print n[k], k }' "$@"
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 2
+                                        spacing: 1
                                         MarqueeText {
-                                            maxWidth: appPv.width - 44
+                                            maxWidth: appPv.width - 38
                                             slideMsPerPx: 20
                                             minSlideDuration: 1000
                                             text: appPv.cur ? appPv.cur.name : ""
                                             color: Theme.fg
                                             font { family: Theme.fontFamily; pixelSize: 13; weight: 500 }
                                         }
-                                        MarqueeText {
-                                            maxWidth: appPv.width - 44
-                                            slideMsPerPx: 20
-                                            minSlideDuration: 1000
-                                            text: appPv.cur && appPv.cur.entry.genericName ? appPv.cur.entry.genericName : "Application"
-                                            color: Theme.fg4
-                                            font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                                        RowLayout {
+                                            spacing: 6
+                                            MarqueeText {
+                                                maxWidth: appPv.width - 56
+                                                slideMsPerPx: 20
+                                                minSlideDuration: 1000
+                                                text: appPv.cur && appPv.cur.entry.genericName ? appPv.cur.entry.genericName : "Application"
+                                                color: Theme.fg4
+                                                font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                                            }
+                                            Text {
+                                                text: appPv.cur ? root.sourceGlyph(appPv.cur.entry) : ""
+                                                color: Theme.fg3
+                                                font { family: Theme.nerdFontFamily; pixelSize: 9 }
+                                            }
                                         }
                                     }
                                 }
                                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.borderBg3 }
 
-                                // description takes all the free space
+                                // description on top, info rows centred between it and the Open button
                                 Item {
+                                    id: middle
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     Layout.preferredHeight: 0
-                                    clip: true
 
-                                    Text {
-                                        anchors.fill: parent
-                                        text: appPv.cur && appPv.cur.comment ? appPv.cur.comment : "No description."
-                                        color: appPv.cur && appPv.cur.comment ? Theme.fg3 : Theme.fg5
-                                        font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
-                                        wrapMode: Text.Wrap
-                                        elide: Text.ElideRight
+                                    // room left for text with at least 6px on both sides of the rows
+                                    readonly property real descRoom: Math.max(0, height + appPv.spacing - infoBox.height - 12)
+
+                                    Item {
+                                        id: descArea
+                                        width: parent.width
+                                        height: Math.min(descText.implicitHeight, middle.descRoom)
+                                        clip: true
+
+                                        FontMetrics { id: descMetrics; font: descText.font }
+                                        Text {
+                                            id: descText
+                                            width: parent.width
+                                            text: appPv.cur && appPv.cur.comment ? appPv.cur.comment : "No description."
+                                            color: appPv.cur && appPv.cur.comment ? Theme.fg3 : Theme.fg5
+                                            font { family: Theme.fontFamily; pixelSize: 10; weight: 500 }
+                                            wrapMode: Text.Wrap
+                                            elide: Text.ElideRight
+                                            // whole lines with "..." at rest; no re-layout while sliding
+                                            maximumLineCount: infoSlide.running ? 100
+                                                : Math.max(1, Math.floor(middle.descRoom / Math.ceil(descMetrics.height)))
+                                        }
                                     }
-                                }
+                                    // info rows: "Opened" stays, Tab slides the rest away for the description
+                                    Item {
+                                        id: infoBox
+                                        readonly property var rows: appPv.cur ? root.appInfo(appPv.cur.entry, true) : []
+                                        // 0 = rows showing, 1 = description expanded
+                                        property real expand: root.descShown ? 1 : 0
+                                        Behavior on expand {
+                                            enabled: root.descAnim
+                                            NumberAnimation { id: infoSlide; duration: 300; easing.type: Easing.OutCubic }
+                                        }
+                                        width: parent.width
+                                        height: infoCol.implicitHeight - expand * infoExtra.implicitHeight
+                                        y: Math.round(descArea.height + (middle.height + appPv.spacing - descArea.height - height) / 2)
+                                        clip: true
+                                        Component {
+                                            id: infoLine
+                                            RowLayout {
+                                                required property var modelData
+                                                width: infoCol.width
+                                                spacing: 5
+                                                Text { text: modelData[0]; color: Theme.fg5; font { family: Theme.fontFamily; pixelSize: 10 } }
+                                                Item { Layout.fillWidth: true }
+                                                Text { text: modelData[1]; color: Theme.fg3; font { family: Theme.fontFamily; pixelSize: 10 } }
+                                            }
+                                        }
 
-                                // Tab hides this to give the description more room
-                                RowLayout {
-                                    visible: !root.descShown
-                                    Layout.fillWidth: true
-                                    Layout.bottomMargin: 2
-                                    Text { text: "Opened"; color: Theme.fg5; font { family: Theme.fontFamily; pixelSize: 10 } }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        text: appPv.opened === 0 ? "never"
-                                            : appPv.opened + (appPv.opened === 1 ? " time" : " times")
-                                        color: Theme.fg3
-                                        font { family: Theme.fontFamily; pixelSize: 10 }
+                                        Column {
+                                            id: infoCol
+                                            width: parent.width
+                                            Repeater { model: infoBox.rows.slice(0, 1); delegate: infoLine }
+                                            Column {
+                                                id: infoExtra
+                                                width: parent.width
+                                                opacity: 1 - infoBox.expand
+                                                transform: Translate { y: 8 * infoBox.expand }
+                                                Repeater { model: infoBox.rows.slice(1); delegate: infoLine }
+                                            }
+                                        }
                                     }
                                 }
                                 PvButton {
