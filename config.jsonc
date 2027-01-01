@@ -55,5 +55,6 @@
   "mediaTimes": "",
   "mediaTransport": "",
   "marqueeMediaText": false,
-  "iNeedMediaPlayingPopup": true
+  "iNeedMediaPlayingPopup": true,
+  "spotlightExcludeThemInSearch": ["node_modules", "target", "build"]
 }
