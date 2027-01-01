@@ -303,7 +303,7 @@ Item {
     readonly property int previewWidth: Math.round(width * 190 / 380)   // ThemePicker's ratio
     readonly property int listWidth: width - inset * 2 - gap - previewWidth
     readonly property int headerH: 20   // section label above a group
-    readonly property int rowH: 29      // plain row, same as ThemePicker
+    readonly property int rowH: 30      // plain row: even, so a 20px icon centres on whole pixels
     readonly property int topRowH: 38   // top hit / single action row
 
     // shared motion duration
@@ -878,12 +878,10 @@ Item {
 
                     // sliding selection pill, sits under the row body only (not the section label)
                     highlight: Rectangle {
-                        // 2% of the row, rounded up to whole pixels; grows upward so the bottom margin holds
-                        readonly property int extra: Math.ceil((appList.currentItem ? appList.currentItem.bodyH : root.rowH) * 0.02)
                         x: 0
-                        y: appList.currentItem ? appList.currentItem.y + appList.currentItem.rowY - extra : -999
+                        y: appList.currentItem ? appList.currentItem.y + appList.currentItem.rowY : -999
                         width: appList.width
-                        height: (appList.currentItem ? appList.currentItem.bodyH : root.rowH) + extra
+                        height: appList.currentItem ? appList.currentItem.bodyH : root.rowH
                         radius: 10
                         color: root.selectedBg
                         Behavior on y {
@@ -935,7 +933,7 @@ Item {
                         Text {
                             visible: rowDelegate.showHeader
                             x: 10
-                            y: 5
+                            y: Math.round((root.headerH - implicitHeight - appList.spacing) / 2)
                             text: modelData.sec
                             color: Theme.fg6
                             font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
@@ -1013,12 +1011,11 @@ Item {
                                 Text {
                                   id: termMark
                                   Layout.alignment: Qt.AlignVCenter
-                                  Layout.rightMargin: 3
                                   // calc / web / shell rows have no entry
                                   visible: !!(rowDelegate.d.entry && rowDelegate.d.entry.runInTerminal)
                                   text: "\uf4b5"
                                   color: Theme.warning
-                                  font { family: Theme.nerdFontFamily; pixelSize: 13 }
+                                  font { family: Theme.nerdFontFamily; pixelSize: 10 }
                                 }
                             }
 
@@ -1133,7 +1130,7 @@ Item {
                                             }
                                             Text {
                                                 text: appPv.cur ? root.sourceGlyph(appPv.cur.entry) : ""
-                                                color: Theme.fg3
+                                                color: Theme.fg4
                                                 font { family: Theme.nerdFontFamily; pixelSize: 9 }
                                             }
                                         }
@@ -1147,9 +1144,15 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     Layout.preferredHeight: 0
+                                    Layout.topMargin: 1
+                                    Layout.leftMargin: 2
+                                    Layout.rightMargin: 2
 
                                     // room left for text with at least 6px on both sides of the rows
                                     readonly property real descRoom: Math.max(0, height + appPv.spacing - infoBox.height - 12)
+                                    // full description already fits at rest: nothing to reveal with Tab
+                                    readonly property bool shortDesc: descText.implicitHeight
+                                        <= height + appPv.spacing - infoCol.implicitHeight - 12
 
                                     Item {
                                         id: descArea
@@ -1183,7 +1186,9 @@ Item {
                                         }
                                         width: parent.width
                                         height: infoCol.implicitHeight - expand * infoExtra.implicitHeight
-                                        y: Math.round(descArea.height + (middle.height + appPv.spacing - descArea.height - height) / 2)
+                                        y: Math.round((middle.shortDesc || root.descShown)
+                                            ? middle.height - height - 6
+                                            : descArea.height + (middle.height + appPv.spacing - descArea.height - height) / 2)
                                         clip: true
                                         Component {
                                             id: infoLine
