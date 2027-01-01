@@ -104,6 +104,7 @@ Item {
         if (c === "=") return "math"
         if (c === "?") return "web"
         if (c === ">") return "shell"
+        if (c === "/") return "files"
         return "apps"
     }
     readonly property string modeArg: searchQuery.slice(1).trim()
@@ -128,6 +129,10 @@ Item {
 
     // the single row non-app modes put in the list (null = show nothing)
     readonly property var actionRow: {
+        if (mode === "files") {
+            const name = modeArg.length < 2 ? "search files" : fileRan === modeArg && !fileProc.running ? "no files found" : "searching..."
+            return { glyph: "\uf002", name: name, comment: "type at least 2 characters", action: "none" }
+        }
         if (mode === "math") {
             if (modeArg === "") return { glyph: "", name: "type an expression", comment: "e.g. 12 * (3 + 4)", action: "none" }
             if (!calc.ok) return { glyph: "", name: modeArg, comment: calc.error, action: "none" }
@@ -143,7 +148,63 @@ Item {
 
     // what the list shows: apps, or the one action row of the other modes
     readonly property var results: mode === "apps" ? filteredApps
+        : mode === "files" && fileResults.length > 0 ? fileResults
         : (actionRow ? [actionRow] : [])
+
+    // ---- file search ( / ): fd in $HOME, find as the fallback ----
+    property var fileResults: []
+    property string fileRan: ""   // query the current results belong to
+    readonly property string fileQuery: mode === "files" ? modeArg : ""
+    onFileQueryChanged: {
+        if (fileQuery.length < 2) { fileResults = []; fileRan = "" }
+        else fileDebounce.restart()
+    }
+
+    function startFileSearch() {
+        if (fileProc.running || fileQuery.length < 2) return
+        fileRan = fileQuery
+        // the query is passed as $1, so the shell never interprets it
+        fileProc.command = ["sh", "-c",
+            'q=$1; shift; fd=$(command -v fd || command -v fdfind); '
+            + 'if [ -n "$fd" ]; then '
+            + '  for x do set -- "$@" --exclude "$x"; shift; done; '
+            + '  "$fd" --max-results 30 --fixed-strings --ignore-case "$@" -- "$q" "$HOME"; '
+            + 'else '
+            + '  for x do set -- "$@" -o -name "$x"; shift; done; '
+            + '  find "$HOME" \\( -name ".*" "$@" \\) -prune -o -iname "*$q*" -print 2>/dev/null | head -n 30; '
+            + 'fi',
+            "sh", fileRan].concat(fileExcludes)
+        fileProc.running = true
+    } 
+
+    function fileRow(path) {
+        const clean = path.replace(/[/]+$/, "")
+        const cut = clean.lastIndexOf("/")
+        const name = clean.slice(cut + 1)
+        const image = /[.](png|jpe?g|webp|gif|bmp|svg)$/i.test(name)
+        const video = /[.](mp4|mkv|webm|mov|avi|m4v|flv|wmv)$/i.test(name)
+        const glyph = path.endsWith("/") ? "\uf07b"
+            : /[.](deb|rpm|flatpak|flatpakref|snap|xbps|apk)$|[.]pkg[.]tar[.](zst|xz)$/i.test(name) ? "\uf487"
+            : /[.](exe|msi)$/i.test(name) ? "\ue62a"
+            : /[.]dmg$/i.test(name) ? "\uf302"
+            : video ? "\uf03d"
+            : image ? "\uf03e" : "\uf15b"
+        return { video: video, image: image, glyph: glyph, name: name,
+                 comment: clean.slice(0, cut), path: clean, action: "file" }
+    }
+
+    Timer { id: fileDebounce; interval: 200; onTriggered: root.startFileSearch() }
+    Process {
+        id: fileProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.fileRan === root.fileQuery)
+                    root.fileResults = this.text.split("\n").filter(l => l.length > 0).map(root.fileRow)
+            }
+        }
+        // the query moved on while this search ran: search again
+        onExited: if (root.fileRan !== root.fileQuery) fileDebounce.restart()
+    }
 
     Process {
         id: shellProc
@@ -165,7 +226,10 @@ Item {
 
     function runAction(row) {
         if (!row || row.action === "none") return
-        if (row.action === "copy") {
+        if (row.action === "file") {
+            Quickshell.execDetached(["xdg-open", row.path])
+            closeRequested()
+        } else if (row.action === "copy") {
             Quickshell.execDetached(["wl-copy", calc.text])
             closeRequested()
         } else if (row.action === "web") {
@@ -204,6 +268,9 @@ Item {
 
     // shared motion duration
     readonly property int openDuration: 200
+
+    // folder names or globs to skip
+    readonly property var fileExcludes: Config.spotlightExcludeThemInSearch
 
     // open/close: fade + gentle scale that grows down from the top edge
     visible: opacity > 0
@@ -324,7 +391,7 @@ Item {
             return
         }
         if (mode !== "apps") {
-            runAction(actionRow)
+            runAction(results[selectedIndex])
             return
         }
         if (filteredApps.length === 0) return
@@ -405,8 +472,8 @@ Item {
                     top = i === 0
                 }
             } else {
-                sec = mode === "math" ? "Calculator" : mode === "web" ? "Search the web" : "Command"
-                top = true
+                sec = mode === "files" ? "Files" : mode === "math" ? "Calculator" : mode === "web" ? "Search the web" : "Command"
+                top = r.action !== "file"
             }
             out.push({ item: r, sec: sec, top: top })
         }
@@ -445,6 +512,7 @@ Item {
         out.push({ text: "= to calculate", fill: "=" })
         out.push({ text: "? to search the web", fill: "?" })
         out.push({ text: "> to run a command", fill: ">" })
+        out.push({ text: "/ to find files", fill: "/" })
         return out
     }
     readonly property var hint: hints[hintIndex % hints.length]
@@ -640,7 +708,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: searchInput.text === "=" ? " 12 * (3 + 4)"
                             : searchInput.text === "?" ? " how to exit vim"
-                            : searchInput.text === ">" ? " uname -r" : ""
+                            : searchInput.text === ">" ? " uname -r"
+                            : searchInput.text === "/" ? " resume" : ""
                         color: Theme.fg6
                         font: searchInput.font
                     }
@@ -952,7 +1021,7 @@ Item {
                     StackLayout {
                         anchors.fill: parent
                         anchors.margins: 8
-                        currentIndex: root.mode === "apps" ? 0 : root.mode === "math" ? 1 : root.mode === "web" ? 2 : 3
+                        currentIndex: root.mode === "apps" ? 0 : root.mode === "math" ? 1 : root.mode === "web" ? 2 : root.mode === "shell" ? 3 : 4
 
                         // 0 - app
                         Item {
@@ -1292,6 +1361,116 @@ Item {
                                 onClicked: root.launchSelected()
                             }
                         }
+
+                        // 4 - files
+                        ColumnLayout {
+                            id: filePv
+                            spacing: 6
+                            readonly property var cur: root.mode === "files" && root.selectedIndex < root.results.length
+                                && root.results[root.selectedIndex].action === "file" ? root.results[root.selectedIndex] : null
+
+                            // ---- video thumbnail: one ffmpeg frame, cached ----
+                            readonly property string videoPath: root.shown && cur && cur.video ? cur.path : ""
+                            property string thumbRan: ""    // video the running / finished job belongs to
+                            property string thumbFile: ""
+                            onVideoPathChanged: if (videoPath !== "") thumbDebounce.restart()
+
+                            Timer {
+                                id: thumbDebounce
+                                interval: 150   // arrowing past a video costs nothing
+                                onTriggered: {
+                                    if (thumbProc.running || filePv.videoPath === "") return
+                                    filePv.thumbRan = filePv.videoPath
+                                    filePv.thumbFile = ""
+                                    thumbProc.command = ["sh", "-c", filePv.thumbScript, "sh", filePv.thumbRan]
+                                    thumbProc.running = true
+                                }
+                            }
+
+                            // cache name covers path, modified time and size, so a replaced video is redone.
+                            // -ss before -i seeks instead of decoding; very short clips retry from the start
+                            readonly property string thumbScript: `
+                            dir="$HOME/.cache/chillpill-shell/spotlight-imgs"
+                            key=$(printf "%s:%s" "$1" "$(stat -c %Y:%s -- "$1")" | md5sum | cut -c1-32)
+                            out="$dir/$key.jpg"
+                            if [ ! -s "$out" ]; then
+                              mkdir -p "$dir"
+                              tmp="$dir/$key.$$.jpg"
+                              for at in 5 0; do
+                                ffmpeg -nostdin -v error -y -ss $at -i "$1" -frames:v 1 -vf scale=440:-2 "$tmp"
+                                [ -s "$tmp" ] && break
+                              done
+                              [ -s "$tmp" ] && mv "$tmp" "$out" || { rm -f "$tmp"; exit 1; }
+                            fi
+                            printf "%s" "$out"
+                            `
+
+                            Process {
+                                id: thumbProc
+                                stdout: StdioCollector { onStreamFinished: filePv.thumbFile = this.text }
+                                // selection moved on while ffmpeg ran: do the new one
+                                onExited: if (filePv.videoPath !== "" && filePv.videoPath !== filePv.thumbRan) thumbDebounce.restart()
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Image {
+                                    id: thumb
+                                    anchors.fill: parent
+                                    readonly property string file: !filePv.cur ? ""
+                                    : filePv.cur.image ? filePv.cur.path
+                                    : filePv.cur.video && filePv.thumbRan === filePv.cur.path ? filePv.thumbFile : ""
+                                visible: file !== "" && status === Image.Ready
+                                    source: file !== "" ? "file://" + file.split("/").map(encodeURIComponent).join("/") : ""
+                                    sourceSize.width: 440   // decode small, not at full size
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !thumb.visible
+                                    text: filePv.cur ? filePv.cur.glyph : "\uf002"
+                                    color: Theme.fg4
+                                    font { family: Theme.nerdFontFamily; pixelSize: 34 }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: filePv.cur ? filePv.cur.name : "Find files"
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                horizontalAlignment: Text.AlignHCenter
+                                color: Theme.fg
+                                font { family: Theme.fontFamily; pixelSize: 12 }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: filePv.cur ? filePv.cur.comment : ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                horizontalAlignment: Text.AlignHCenter
+                                color: Theme.fg5
+                                font { family: Theme.fontFamily; pixelSize: 9 }
+                            }
+                            RowLayout {
+                                visible: filePv.cur !== null
+                                spacing: 6
+                                PvButton {
+                                    label: "Open"
+                                    glyph: "\uf04b"
+                                    onClicked: root.runAction(filePv.cur)
+                                }
+                                PvButton {
+                                    label: "Folder"
+                                    glyph: "\uf07c"
+                                    onClicked: {
+                                        Quickshell.execDetached(["xdg-open", filePv.cur.comment])
+                                        root.closeRequested()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1304,7 +1483,8 @@ Item {
                     KeyHint { visible: root.mode === "apps"; keyText: "="; label: "calc"; active: root.mode === "math" }
                     KeyHint { visible: root.mode === "apps"; keyText: "?"; label: "web"; active: root.mode === "web" }
                     KeyHint { visible: root.mode === "apps"; keyText: ">"; label: "cmd"; active: root.mode === "shell" }
-                    KeyHint { visible: root.mode !== "apps"; keyText: "enter"; label: root.mode === "shell" ? "run" : root.mode === "math" ? "copy" : "search" }
+                    KeyHint { visible: root.mode === "apps"; keyText: "/"; label: "file"; active: root.mode === "files" }
+                    KeyHint { visible: root.mode !== "apps"; keyText: "enter"; label: root.mode === "shell" ? "run" : root.mode === "math" ? "copy" : root.mode === "files" ? "open" : "search" }
                     KeyHint { visible: root.mode === "web"; keyText: "tab"; label: "details" }
                 }
             }

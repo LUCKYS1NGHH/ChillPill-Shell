@@ -80,6 +80,7 @@ Singleton {
       property bool iWantMediaCoverInBackground: false
       property bool marqueeMediaText: false
       property bool iNeedMediaPlayingPopup: true
+      property list<string> spotlightExcludeThemInSearch: ["node_modules", "target", "build"]
     }
   }
 
@@ -134,6 +135,7 @@ Singleton {
   readonly property alias appLauncherFuzzySearch: adapter.appLauncherFuzzySearch
   readonly property alias cliphistFuzzySearch: adapter.cliphistFuzzySearch
   readonly property alias webSearchUrl: adapter.webSearchUrl
+  readonly property alias spotlightExcludeThemInSearch: adapter.spotlightExcludeThemInSearch
   // empty scope key -> fall back to the legacy boolean (cover/marquee) or "both"
   function mediaScope(key, legacyDefault) {
     const v = adapter[key]

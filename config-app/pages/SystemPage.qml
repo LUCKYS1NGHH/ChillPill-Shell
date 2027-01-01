@@ -21,4 +21,11 @@ Page {
     Heading { text: "SPOTLIGHT" }
     ToggleRow { label: "Fuzzy search"; hint: "Match app names with non-consecutive characters"; value: ConfigStore.get("appLauncherFuzzySearch", false); onEdited: (v) => ConfigStore.set("appLauncherFuzzySearch", v) }
     TextRow { label: "Web search URL"; hint: "Spotlight '?' mode, %s is replaced by the query"; fieldWidth: 260; value: ConfigStore.get("webSearchUrl", "https://duckduckgo.com/?q=%s"); onEdited: (v) => ConfigStore.set("webSearchUrl", v) }
+    ListRow {
+      label: "Exclude from file search"
+      hint: "Folder names or globs skipped by Spotlight's '/' mode file search (case-sensitive)"
+      placeholder: "add folder…"
+      value: ConfigStore.get("spotlightExcludeThemInSearch", ["node_modules", "target", "build"])
+      onEdited: (v) => ConfigStore.set("spotlightExcludeThemInSearch", v)
+    }
 }
