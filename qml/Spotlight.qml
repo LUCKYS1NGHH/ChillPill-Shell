@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell.Widgets
+import PillBackend
 
 Item {
     id: root
@@ -18,9 +19,9 @@ Item {
     property bool pendingG: false
     property var appsCache: []
 
-    // launch counts, persisted to ~/.cache so the most used apps sit on top
-    property var usage: ({}) // desktop entry id -> launch count
-    readonly property string usagePath: Quickshell.env("HOME") + "/.cache/chillpill-shell/app-usage.json"
+    // usage cache, shell history counts and user apps live in C++ (backend/AppStats)
+    AppStats { id: stats }
+    readonly property var usage: stats.usage // desktop entry id -> launch count
 
     // launches from here + times typed in a shell. History is re-read, never added
     // into the cache file, so nothing gets counted twice
@@ -28,7 +29,7 @@ Item {
         return (root.usage[id] || 0) + (root.shellById[id] || 0)
     }
 
-    property var shellUsage: ({}) // program name -> times in shell history
+    readonly property var shellUsage: stats.shellUsage // program name -> times in history
     readonly property var shellById: {
         let out = {}
         for (let i = 0; i < appsCache.length; i++) {
@@ -54,55 +55,8 @@ Item {
         return prog
     }
 
-    // counts the program of every command in bash / zsh / fish history, chained ones too
-    readonly property string historyScript: `
-set --
-for f in "$HOME/.bash_history" "$HOME/.zsh_history" "$HOME/.local/share/fish/fish_history"; do
-  [ -r "$f" ] && set -- "$@" "$f"
-done
-[ $# -gt 0 ] && LC_ALL=C awk '
-FNR == 1 { cont = 0 }
-/^  (when|paths):|^    - |^#/ { next }
-{
-  sub(/^: [0-9]+:[0-9]+;/, "")
-  if (sub(/^- cmd: /, "")) gsub(/\\\\n/, ";")
-  skip = cont
-  cont = (FILENAME ~ /bash_history$/ && /\\\\$/)
-  sub(/\\\\$/, "")
-  total = split($0, seg, /[;|&()]+/)
-  for (s = (skip ? 2 : 1); s <= total; s++) {
-    words = split(seg[s], w, " ")
-    i = 1
-    while (i <= words && (w[i] ~ /^(sudo|doas|nohup|setsid|exec|env|command|time|then|do|else|elif|if|while|until|!|[{])$/ || w[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/)) i++
-    if (i > words) continue
-    c = w[i]; sub(".*/", "", c)
-    if (c == "flatpak" && w[i+1] == "run") {
-      j = i + 2
-      while (j <= words && w[j] ~ /^-/) j++
-      c = "flatpak:" w[j]
-    }
-    n[c]++
-  }
-}
-END { for (k in n) print n[k], k }' "$@"
-`
-
     // ---- extra app info shown in the preview pane ----
-    property var userApps: ({}) // ids of .desktop files in ~/.local/share/applications
-    Process {
-        id: userAppsProc
-        command: ["sh", "-c", "ls \"$HOME/.local/share/applications\" 2>/dev/null"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let out = {}
-                const files = this.text.split("\n")
-                for (let i = 0; i < files.length; i++)
-                    if (files[i].endsWith(".desktop")) out[files[i].slice(0, -8)] = true
-                root.userApps = out
-            }
-        }
-    }
-
+    readonly property var userApps: stats.userApps // ids of .desktop files in ~/.local/share/applications
     // nerd font icon: flatpak box, user, or system monitor
     function sourceGlyph(entry) {
         const cmd = entry.command
@@ -128,22 +82,6 @@ END { for (k in n) print n[k], k }' "$@"
         if (found) rows.push(["Category", found])
         return rows
     }
-    Process {
-        id: historyProc
-        command: ["sh", "-c", root.historyScript]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let out = {}
-                const lines = this.text.split("\n")
-                for (let i = 0; i < lines.length; i++) {
-                    const cut = lines[i].indexOf(" ")
-                    if (cut > 0) out[lines[i].slice(cut + 1)] = Number(lines[i].slice(0, cut))
-                }
-                root.shellUsage = out
-            }
-        }
-    }
-
     Timer {
         id: gSeqTimer
         interval: 600
@@ -157,14 +95,7 @@ END { for (k in n) print n[k], k }' "$@"
     }
 
     function recordUsage(id) {
-        if (!id) return
-        const u = Object.assign({}, root.usage)
-        u[id] = (u[id] || 0) + 1
-        u["last:" + id] = Date.now()
-        const slotKey = currentDayPart() + ":" + id
-        u[slotKey] = (u[slotKey] || 0) + 1
-        root.usage = u
-        usageFile.setText(JSON.stringify(u))
+        stats.recordLaunch(id, currentDayPart())
     }
 
     // ---- mode prefixes: = math, ? web, > shell ----
@@ -220,25 +151,6 @@ END { for (k in n) print n[k], k }' "$@"
         stdout: StdioCollector { onStreamFinished: root.shellOut = this.text }
         stderr: StdioCollector { onStreamFinished: root.shellErr = this.text }
         onExited: (exitCode) => root.shellExit = exitCode
-    }
-
-    // atomicWrites renames into the cache dir, so make sure it exists first
-    Process {
-        id: usageDirProc
-        command: ["mkdir", "-p", Quickshell.env("HOME") + "/.cache/chillpill-shell"]
-    }
-
-    FileView {
-        id: usageFile
-        path: root.usagePath
-        onLoaded: {
-            try {
-                const d = JSON.parse(usageFile.text())
-                root.usage = (d && typeof d === "object") ? d : {}
-            } catch (e) {
-                root.usage = {}
-            }
-        }
     }
 
     function runShell(cmd) {
@@ -364,8 +276,7 @@ END { for (k in n) print n[k], k }' "$@"
     onShownChanged: {
         if (shown) {
             loadApps()
-            historyProc.running = true
-            userAppsProc.running = true
+            stats.refresh()
             searchQuery = ""
             searchInput.text = ""
             hintIndex = 0
@@ -386,10 +297,8 @@ END { for (k in n) print n[k], k }' "$@"
 
     Component.onCompleted: {
         loadApps()
-        usageDirProc.running = true
         dayPart = currentDayPart()
-        historyProc.running = true
-        userAppsProc.running = true
+        stats.refresh()
     }
 
     function loadApps() {
