@@ -214,6 +214,10 @@ ShellRoot {
   property int osdBarRadius: 2
   property int osdSpeed: 60 // how fast bar fill/unfill
   property int osdWidth: 220
+  // volume boost (maxVolume above 100)
+  readonly property bool volumeBoost: Config.maxVolume > 100
+  readonly property real volumeMark: volumeBoost ? 100 / Config.maxVolume : 1
+  readonly property int boostExtraWidth: volumeBoost ? 24 : 0
   property int osdHeight: 40
 
   readonly property int notifMaxHeight: 97
@@ -633,7 +637,7 @@ ShellRoot {
 
       readonly property real baseWidth: activeOsd === "battery" ? 300
                      : activeOsd === "timer" ? osdWidth
-                     : activeOsd === "volume" ? osdWidth
+                     : activeOsd === "volume" ? osdWidth + boostExtraWidth
                      : activeOsd === "brightness" ? osdWidth
                      : (notificationModule.active && !notifFullscreenMode) ? 326
                      : powerMenu ? (powerMenuLoader.item && powerMenuLoader.item.pendingAction !== "" ? 240 : 330)
@@ -835,7 +839,8 @@ ShellRoot {
           iconColor: box.volumeModule && box.volumeModule.muted ? box.volumeModule.mutedColor : Theme.fg
           percent: box.volumeModule ? Math.min(box.volumeModule.intendedVol / Config.maxVolume, 1.0) : 0
           muted: box.volumeModule ? box.volumeModule.muted : false
-          barWidth: box.volumeModule && box.volumeModule.mutedColor ? 80 : 90
+          barWidth: (box.volumeModule && box.volumeModule.mutedColor ? 80 : 90) + shellRoot.boostExtraWidth
+          mark: shellRoot.volumeMark
           valueText: box.volumeModule ? (box.volumeModule.muted ? "muted" : box.volumeModule.intendedVol + "%") : ""
       }
 
@@ -1493,7 +1498,7 @@ ShellRoot {
     active: box.activeOsd === "volume"
       && fullscreenActive
       && !notifFullscreenMode
-    cardWidth: 220 * box.dpi
+    cardWidth: (220 + shellRoot.boostExtraWidth) * box.dpi
     cardHeight: 42 * box.dpi
 
     readonly property var volModule: box.volumeModule
@@ -1510,18 +1515,46 @@ ShellRoot {
 
       // same bar geometry and fill speed as the pill OSD
       Rectangle {
-        width: 90 * box.dpi
+        width: (90 + shellRoot.boostExtraWidth) * box.dpi
         height: 4 * box.dpi
         radius: 2 * box.dpi
         color: Theme.bg1
         Layout.alignment: Qt.AlignVCenter
 
         Rectangle {
+          visible: shellRoot.volumeBoost
+          x: parent.width * shellRoot.volumeMark
+          width: parent.width - x
+          height: parent.height
+          radius: parent.radius
+          color: Qt.alpha(Theme.warnMed, 0.3)
+        }
+
+        Rectangle {
+          id: fsVolFill
           width: parent.width * (fsVolume.volModule ? Math.min(fsVolume.volModule.intendedVol / Config.maxVolume, 1.0) : 0)
           height: parent.height
           radius: parent.radius
           color: fsVolume.volModule && fsVolume.volModule.muted ? fsVolume.volModule.mutedColor : Theme.fg
           Behavior on width { NumberAnimation { duration: osdSpeed; easing.type: Easing.OutCubic } }
+        }
+
+        Rectangle {
+          visible: width > 0
+          x: parent.width * shellRoot.volumeMark
+          width: Math.max(0, fsVolFill.width - x)
+          height: parent.height
+          radius: parent.radius
+          color: fsVolume.volModule && fsVolume.volModule.muted ? fsVolume.volModule.mutedColor : Theme.warnMed
+        }
+
+        Rectangle {
+          visible: shellRoot.volumeBoost
+          x: parent.width * shellRoot.volumeMark - width / 2
+          anchors.verticalCenter: parent.verticalCenter
+          width: 2 * box.dpi
+          height: parent.height + 4 * box.dpi
+          color: Theme.fg
         }
       }
 

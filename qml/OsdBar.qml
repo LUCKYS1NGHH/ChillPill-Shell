@@ -22,6 +22,10 @@ Item {
     property int barRadius: osdBarRadius
     property int fillSpeed: osdSpeed
 
+    // where 100% sits on the bar (0..1). 1 = no boost zone
+    property real mark: 1
+    property color boostColor: Theme.warnMed
+
     implicitWidth: osdRow.implicitWidth
     implicitHeight: osdRow.implicitHeight
     anchors.centerIn: parent
@@ -53,12 +57,45 @@ Item {
             radius: root.barRadius
             color: Theme.osdBarBg
 
+            // boost headroom (static tint)
             Rectangle {
+                visible: root.mark < 1
+                x: parent.width * root.mark
+                width: parent.width - x
+                height: parent.height
+                radius: 2
+                color: Qt.alpha(root.boostColor, 0.3)
+            }
+
+            Rectangle {
+                id: fill
                 width: parent.width * root.percent
                 height: parent.height
                 radius: 2
                 color: root.fg
                 Behavior on width { NumberAnimation { duration: root.fillSpeed } }
+            }
+
+            // part of the fill above 100% (follows the fill animation)
+            Rectangle {
+                visible: width > 0
+                x: parent.width * root.mark
+                width: Math.max(0, fill.width - x)
+                height: parent.height
+                radius: 2
+                color: root.muted ? root.fg : root.boostColor
+            }
+
+            // 100% separator
+            Rectangle {
+                visible: root.mark < 1
+                x: parent.width * root.mark - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 2
+                height: parent.height
+                radius: 1
+                color: root.fg
+                opacity: 0.35
             }
         }
 

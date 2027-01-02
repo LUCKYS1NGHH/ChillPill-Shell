@@ -15,6 +15,8 @@ Column {
   property bool volMuted: false
   property real volPercent: 0   // 0-100
   property real volMax: 100
+  // where 100% sits on the volume track; 1 means there is no boost range
+  readonly property real volMark: volMax > 100 ? 100 / volMax : 1
 
   property string brightnessIcon: ""
   property real brightnessPercent: 0  // 0-1
@@ -54,7 +56,18 @@ Column {
       radius: sliderColumnRoot.sliderRadius
       color: Theme.bg5
 
+      // faint tint so the boost range is visible before you use it
       Rectangle {
+        visible: sliderColumnRoot.volMark < 1
+        x: parent.width * sliderColumnRoot.volMark
+        width: parent.width - x
+        height: parent.height
+        radius: sliderColumnRoot.sliderRadius
+        color: Qt.alpha(Theme.warnMed, 0.3)
+      }
+
+      Rectangle {
+        id: volFill
         width: parent.width * Math.min(volPercent / volMax, 1.0)
         height: parent.height
         radius: sliderColumnRoot.sliderRadius
@@ -66,6 +79,28 @@ Column {
             epsilon: 0.40
           }
         }
+      }
+
+      // boosted part of the fill; it tracks volFill, so it animates along with it
+      Rectangle {
+        visible: width > 0
+        x: parent.width * sliderColumnRoot.volMark
+        width: Math.max(0, volFill.width - x)
+        height: parent.height
+        radius: sliderColumnRoot.sliderRadius
+        color: volMuted ? sliderColumnRoot.sliderColor : Theme.warnMed
+      }
+
+      // separator at 100%
+      Rectangle {
+        visible: sliderColumnRoot.volMark < 1
+        x: parent.width * sliderColumnRoot.volMark - width / 2
+        anchors.verticalCenter: parent.verticalCenter
+        width: 2
+        height: parent.height
+        radius: 1
+        color: Theme.fg
+        opacity: 0.35
       }
 
       MouseArea {
