@@ -77,6 +77,7 @@ ShellRoot {
         ]
 
         RowLayout {
+            id: mainRow
             anchors.fill: parent
             spacing: 0
 
@@ -337,6 +338,55 @@ ShellRoot {
                 HealthPage { filter: win.search }
                 KeybindsPage { filter: win.search }
                 WallpaperPage { filter: win.search }
+            }
+        }
+
+        // clear input focus when clicking outside any text input
+        MouseArea {
+            id: focusGuard
+            anchors.fill: parent
+            z: 1000
+            acceptedButtons: Qt.AllButtons
+            cursorShape: Qt.ArrowCursor
+            onPressed: (mouse) => {
+                var p = mapToItem(mainRow, mouse.x, mouse.y)
+                var hit = hitTest(mainRow, p.x, p.y)
+                if (!isInput(hit)) win.contentItem.forceActiveFocus()
+                mouse.accepted = false
+            }
+            function cursorFor(item) {
+                while (item && item !== mainRow) {
+                    if (item.cursorShape !== undefined) return item.cursorShape
+                    item = item.parent
+                }
+                return Qt.ArrowCursor
+            }
+            function hitTest(item, x, y) {
+                if (!item.visible) return null
+                var kids = item.children
+                for (var i = kids.length - 1; i >= 0; i--) {
+                    var c = kids[i]
+                    if (!c.visible || c === focusGuard) continue
+                    if (x >= c.x && x < c.x + c.width && y >= c.y && y < c.y + c.height) {
+                        var deep = hitTest(c, x - c.x, y - c.y)
+                        return deep || c
+                    }
+                }
+                return null
+            }
+            function isInput(item) {
+                while (item && item !== mainRow) {
+                    if (item.cursorPosition !== undefined && item.selectionStart !== undefined) return true
+                    item = item.parent
+                }
+                return false
+            }
+        }
+        HoverHandler {
+            blocking: false
+            onPointChanged: {
+                var p = focusGuard.mapToItem(mainRow, point.position.x, point.position.y)
+                focusGuard.cursorShape = focusGuard.cursorFor(focusGuard.hitTest(mainRow, p.x, p.y))
             }
         }
     }
